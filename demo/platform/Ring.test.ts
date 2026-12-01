@@ -1,0 +1,35 @@
+import { expect, open, test } from "nsh/test";
+
+test("Voice Ring renders both looks and switches voice states", async () => {
+  const app = await open("../App.tsx", { width: 720, height: 710 });
+  await app.press("Voice Ring");
+  await app.wait(250);
+  expect(app.texts()).toContain("listening · WGSL Shader");
+  expect(app.shows("label:Spectrum voice ring")).toBe(true);
+  expect(app.shows("label:Mono voice ring")).toBe(true);
+  await app.screenshot("/tmp/nsh-voice-ring-listening.png");
+  await app.press("Lean right");
+  await app.wait(770);
+  await app.screenshot("/tmp/nsh-voice-ring-right.png");
+  await app.press("Center");
+  await app.press("Processing");
+  expect(app.texts()).toContain("processing · WGSL Shader");
+  await app.screenshot("/tmp/nsh-voice-ring-spin-a.png");
+  await app.wait(220);
+  await app.screenshot("/tmp/nsh-voice-ring-spin-b.png");
+  await app.press("Freeze motion");
+  await app.wait(1200);
+  await app.screenshot("/tmp/nsh-voice-ring-processing.png");
+  await app.press("Canvas");
+  expect(app.texts()).toContain("processing · Rust Canvas");
+  await app.press("Speaking");
+  await app.wait(1000);
+  await app.screenshot("/tmp/nsh-voice-ring-canvas.png");
+  await app.press("Light surface");
+  await app.wait(150);
+  await app.screenshot("/tmp/nsh-voice-ring-canvas-light.png");
+  await app.press("Idle");
+  expect(app.texts()).toContain("idle · Rust Canvas");
+  await app.press("Voice Dither");
+  expect(app.texts()).toContain("Voice Dither");
+}, 45000);

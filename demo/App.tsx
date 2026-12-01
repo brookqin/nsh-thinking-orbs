@@ -1,6 +1,7 @@
 import { computed, mount, Scroll, shadersAvailable, signal, Text, View, type JSX } from "nsh";
 import { ThinkingOrb } from "nsh-thinking-orbs";
 import { VoiceDemo } from "./VoiceDemo";
+import { RingDemo } from "./RingDemo";
 type OrbRenderer = "shader" | "canvas";
 const presets = [
   ["working", "Working", 1.885, 3.9],
@@ -51,18 +52,26 @@ function App(): JSX.Element {
   const active = signal(true);
   const playComparison = signal(false);
   const overview = signal(false);
-  const voice = signal(false);
+  const page = signal<"orbs" | "dither" | "ring">("orbs");
   const effective = () => renderer() === "shader" && canUseShader(variant()) ? "shader" : "canvas";
   return (
     <Scroll class="flex-1 bg-background">
       <View class="gap-4 p-5">
         <Text class="text-2xl font-semibold text-foreground">Thinking Orbs Lab</Text>
-        <If when={voice() || !overview()}>
-          <View class="items-start">
-            <Action text={voice() ? "Back to Orbs" : "Voice Dither"} onPress={() => voice.set(!voice())} />
+        <If when={page() !== "orbs" || !overview()}>
+          <View class="flex-row flex-wrap gap-2">
+            <If when={page() !== "orbs"}>
+              <Action text="Back to Orbs" onPress={() => page.set("orbs")} />
+            </If>
+            <If when={page() !== "dither"}>
+              <Action text="Voice Dither" onPress={() => page.set("dither")} />
+            </If>
+            <If when={page() !== "ring"}>
+              <Action text="Voice Ring" onPress={() => page.set("ring")} />
+            </If>
           </View>
         </If>
-        <If when={voice()} else={
+        <If when={page() !== "orbs"} else={
           <View class="gap-4">
             <Text class="text-muted-foreground">{overview() ? "Nine original states · light and dark · select any card"
               : !compare() ? `${effective()} · ${variant()} · ${quantity()} orbs`
@@ -140,7 +149,9 @@ function App(): JSX.Element {
             </If>
           </View>
         }>
-          <VoiceDemo />
+          <If when={page() === "ring"} else={<VoiceDemo />}>
+            <RingDemo />
+          </If>
         </If>
       </View>
     </Scroll>

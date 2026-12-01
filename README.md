@@ -27,7 +27,7 @@ requested, instead of scanning every dot and line at every fragment.
 On NSH 0.7.2 (the tested host version), with a Rust toolchain installed:
 
 ```sh
-nsh add github:brookqin/nsh-thinking-orbs@0.4.2
+nsh add github:brookqin/nsh-thinking-orbs@0.5.0
 ```
 
 ```tsx
@@ -69,7 +69,7 @@ Use `v0.1.0` if you need the old TSX-only package.
 Use the Git dependency with your app's matching NSH version:
 
 ```toml
-nsh-thinking-orbs = { git = "https://github.com/brookqin/nsh-thinking-orbs", tag = "v0.4.2" }
+nsh-thinking-orbs = { git = "https://github.com/brookqin/nsh-thinking-orbs", tag = "v0.5.0" }
 ```
 
 ```rust
@@ -157,6 +157,42 @@ Dither**, then **Play demo** or move **Voice level**. Toggle **Organic** and
 Switch **Halo on / off** to see what the halo adds, or use **Silence** to
 watch the tail decay. The demo uses only synthetic levels.
 
+## Voice Ring
+
+A transparent voice visualizer with two looks inspired by the public MIT
+[Voice Ring](https://libraries.dev/voice-ring): a layered, glassy spectrum
+with bloom, and a pair of gray tubes that open into a turning globe.
+
+```tsx
+import { VoiceRing } from "nsh-thinking-orbs";
+
+<VoiceRing variant="ring" size={240} state="listening"
+  level={0.55} direction={-0.35} darkSurface />
+```
+
+Rust: `voice_ring().size(Some(240.0)).state(Some("speaking".into())).level(Some(0.55))`.
+
+- `variant`: `ring` (default) or `mono`.
+- `state`: `idle` (default), `listening`, `speaking`, or `processing`.
+  Listening and speaking react to the app's normalized `level`; processing
+  smoothly changes into a tighter ring with a moving highlight. Level, state
+  and direction transitions are smoothed in Rust.
+- `direction`: −1 to 1 while listening or speaking. `tint` is an optional
+  CSS color from the app. No microphone, voice position or emotion model is
+  included or required.
+- `size`: square edge in points (default 240). Use `fill` in a sized parent
+  to fit its shortest side. Supports `darkSurface`, `glow`, `strength`,
+  `speed`, `phase`, `paused`, `active`, `ringStyle`, and `label`.
+- A single WGSL pass is preferred; `renderer="canvas"` forces the Rust
+  Canvas fallback. The fallback uses conic strokes for Spectrum and
+  depth-sorted shaded strokes for Mono. This is an adaptation, not a
+  pixel-exact port; it does not sample or refract the underlying app.
+
+Open **Voice Ring → Play demo** for synthetic speech, or switch to
+**Processing** to see autonomous motion. [AppKit preview](docs/voice-ring-macos.png)
+· [Upstream geometry reference](https://github.com/Jakubantalik/Libraries.dev/tree/4eb9191ded60c1384ee100ae4c5ecf3c92fcba58/packages/voice-ring/src/engine)
+· [MIT notice](LICENSE-VOICE-RING).
+
 ## Verification
 
 ```sh
@@ -167,6 +203,7 @@ nsh test --target macos App.test.tsx
 nsh run --window-size 720x740 .
 nsh test --target macos platform/Render.test.ts
 nsh test --target macos platform/Voice.test.ts
+nsh test --target macos platform/Ring.test.ts
 ```
 
 `cargo test` validates the shader through NSH, compiles the Rust example and

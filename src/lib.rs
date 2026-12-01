@@ -11,8 +11,10 @@ use std::sync::OnceLock;
 
 mod geometry;
 mod voice_dither;
+mod voice_ring;
 pub use geometry::{Detail, Dot, Line, OrbFrame, OrbVariant, frame, frame_geometry};
 pub use voice_dither::{VoiceDither, VoiceDitherProps, voice_dither};
+pub use voice_ring::{VoiceRing, VoiceRingProps, voice_ring};
 
 /// Matte ink on the intended surface, or an application-provided depth ramp.
 #[derive(Clone, Copy, Debug)]
@@ -356,6 +358,7 @@ fn cpu(props: ThinkingOrbProps) -> impl IntoElement {
 fn native(registry: &mut Registry) {
     registry.register::<ThinkingOrb>();
     registry.register::<VoiceDither>();
+    registry.register::<VoiceRing>();
 }
 
 #[cfg(test)]

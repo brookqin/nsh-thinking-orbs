@@ -5,7 +5,7 @@ import { VoiceDither } from "nsh-thinking-orbs";
 type Renderer = "auto" | "canvas";
 
 // Synthetic speech: independently timed syllables and pauses, not a sine loop.
-function sampleSpeech(random: () => number) {
+export function sampleSpeech(random: () => number) {
   let start = 0;
   let end = 0;
   let peak = 0;

@@ -149,7 +149,7 @@ fn program() -> Option<Shader> {
 
 const METER_EPSILON: f32 = 0.004;
 
-fn follow(current: f32, target: f32, dt: f32, attack: f32, release: f32) -> f32 {
+pub(crate) fn follow(current: f32, target: f32, dt: f32, attack: f32, release: f32) -> f32 {
     let tau = if target > current { attack } else { release };
     let next = if tau <= 0. {
         target
