@@ -1,1 +1,1 @@
-{"name":"Thinking Orbs Lab","id":"dev.brookqin.thinkingorbslab","version":"0.1.0","build":1,"dependencies":{"nsh-thinking-orbs":{"path":".."}}}
+{"name":"Thinking Orbs Lab","id":"dev.brookqin.thinkingorbslab","version":"0.3.0","build":3,"dependencies":{"nsh-thinking-orbs":{"path":".."}}}

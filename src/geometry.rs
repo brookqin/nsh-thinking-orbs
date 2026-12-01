@@ -2,6 +2,8 @@
 //! Reference: src/engine/{core,lattice,ribbon}.ts and src/presets.ts.
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
+mod modes;
+
 /// A point in the reference painter's square, with a depth and matte ink.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Dot {
@@ -19,6 +21,90 @@ pub enum OrbVariant {
     #[default]
     Searching,
     Breathing,
+    Working,
+    Solving,
+    Listening,
+    Connecting,
+    Weaving,
+    Composing,
+    Shaping,
+}
+
+impl OrbVariant {
+    /// All variants in the upstream gallery order.
+    pub const ALL: [Self; 9] = [
+        Self::Working,
+        Self::Searching,
+        Self::Solving,
+        Self::Listening,
+        Self::Connecting,
+        Self::Weaving,
+        Self::Composing,
+        Self::Breathing,
+        Self::Shaping,
+    ];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Working => "working",
+            Self::Searching => "searching",
+            Self::Solving => "solving",
+            Self::Listening => "listening",
+            Self::Connecting => "connecting",
+            Self::Weaving => "weaving",
+            Self::Composing => "composing",
+            Self::Breathing => "breathing",
+            Self::Shaping => "shaping",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|variant| variant.as_str() == name)
+    }
+
+    /// Whether this variant has a dedicated WGSL renderer.
+    pub const fn supports_shader(self) -> bool {
+        matches!(self, Self::Searching | Self::Breathing)
+    }
+
+    pub const fn speed(self, detail: Detail) -> f64 {
+        let (regular, compact) = match self {
+            Self::Working => (1.885, 3.9),
+            Self::Searching => (2.015, 2.665),
+            Self::Solving => (1.82, 1.95),
+            Self::Listening => (4.388, 3.998),
+            Self::Connecting => (3.315, 6.63),
+            Self::Weaving => (1.625, 2.75),
+            Self::Composing => (2.34, 3.12),
+            Self::Breathing => (3.24, 3.78),
+            Self::Shaping => (2.405, 2.08),
+        };
+        match detail {
+            Detail::Regular => regular,
+            Detail::Compact => compact,
+        }
+    }
+}
+
+/// A straight stroke drawn underneath the dots.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Line {
+    pub x1: f64,
+    pub y1: f64,
+    pub x2: f64,
+    pub y2: f64,
+    pub white: f64,
+    pub alpha: f64,
+    pub width: f64,
+}
+
+/// Renderer-neutral draw list: lines first, then dots from back to front.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct OrbFrame {
+    pub dots: Vec<Dot>,
+    pub lines: Vec<Line>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -35,21 +121,46 @@ impl Detail {
     }
 }
 
-/// Reference-style geometry at the original compact (20 pt) or regular
-/// (64 pt) tuning. `seconds` is unscaled. Dots are sorted back to front.
-/// A caller drawing into another coordinate system can fit the square itself.
+/// The legacy dot-only draw list. Use [`frame_geometry`] if drawing Connecting
+/// or if you want an API that includes both dots and lines.
 pub fn frame(variant: OrbVariant, detail: Detail, seconds: f64) -> Vec<Dot> {
+    frame_geometry(variant, detail, seconds).dots
+}
+
+/// Geometry at the reference 20 or 64 pt size, with an unscaled time in seconds.
+pub fn frame_geometry(variant: OrbVariant, detail: Detail, seconds: f64) -> OrbFrame {
     let size = detail.edge();
     let compact = detail == Detail::Compact;
-    let seconds = if seconds.is_finite() { seconds } else { 0.0 };
+    let t = seconds * variant.speed(detail);
+    let t = if t.is_finite() { t } else { 0. };
+    let mut lines = Vec::new();
     let mut dots = match variant {
-        OrbVariant::Searching => {
-            globe(size, seconds * if compact { 2.665 } else { 2.015 }, compact)
+        OrbVariant::Searching => globe(size, t, compact),
+        OrbVariant::Breathing => ring(size, t, compact),
+        OrbVariant::Working => modes::orbits(size, t, compact),
+        OrbVariant::Solving => modes::rubik(size, t, compact),
+        OrbVariant::Listening => modes::wave(size, t, compact),
+        OrbVariant::Connecting => {
+            let web = modes::web(size, t, compact);
+            lines = web.lines;
+            web.dots
         }
-        OrbVariant::Breathing => ring(size, seconds * if compact { 3.78 } else { 3.24 }, compact),
+        OrbVariant::Weaving => modes::braid(size, t, compact),
+        OrbVariant::Composing => modes::ribbon(size, t, compact),
+        OrbVariant::Shaping => modes::morph(size, t, compact),
     };
+    dots.retain(|d| d.alpha >= 0.02);
+    let floor = if variant == OrbVariant::Shaping {
+        0.25
+    } else {
+        0.3
+    };
+    for dot in &mut dots {
+        dot.radius = dot.radius.max(floor);
+    }
     dots.sort_by(|a, b| a.z.total_cmp(&b.z));
-    dots
+    lines.retain(|l| l.alpha >= 0.02);
+    OrbFrame { dots, lines }
 }
 
 fn globe(size: f64, t: f64, compact: bool) -> Vec<Dot> {

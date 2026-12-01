@@ -4,19 +4,30 @@ Transparent, depth-shaded activity indicators for [Native Shell](https://nsh.dev
 The implementation is a Rust nshm. Rust and TSX use the same component, and
 both renderers leave all surrounding UI to the caller.
 
-- `searching`: a rotating 3D dot globe with a sweeping meridian.
-- `breathing`: layered strands forming a slowly deforming ring.
-- GPU: WGSL selects a bounded set of local candidates. There is no per-frame
-  TSX work or view per dot. It approximates depth compositing near overlaps.
-- Canvas: the original projected geometry, back-to-front drawing and matte
-  depth shading. Also serves as the automatic fallback when shaders are off.
+| Variant | Motion |
+| --- | --- |
+| `working` | Particles on tilted orbits with dotted trails |
+| `searching` (default) | A rotating globe with a sweeping meridian |
+| `solving` | A globe whose bands scramble, then unwind |
+| `listening` | Two waves rolling through the rings of a sphere |
+| `connecting` | Drifting constellation nodes, edges and travelling pulses |
+| `weaving` | Three intertwined, drifting strands |
+| `composing` | An undulating sash of parallel strands |
+| `breathing` | A slowly deforming, layered ring |
+| `shaping` | A dotted circle, triangle and square that morph into one another |
+
+All nine variants have a Rust Canvas renderer that follows upstream draw
+geometry. Searching and Breathing also have dedicated WGSL renderers with
+bounded local sampling and no per-frame TSX work; they approximate depth
+compositing near overlaps. The other seven use Canvas even when GPU is
+requested, instead of scanning every dot and line at every fragment.
 
 ## TSX
 
 On NSH 0.7.2 (the tested host version), with a Rust toolchain installed:
 
 ```sh
-nsh add github:brookqin/nsh-thinking-orbs@0.2.0
+nsh add github:brookqin/nsh-thinking-orbs@0.3.0
 ```
 
 ```tsx
@@ -38,12 +49,12 @@ the effect is centered and fits its shortest dimension.
 
 | Option | Behavior |
 | --- | --- |
-| `variant` | `"searching"` (default) or `"breathing"` |
+| `variant` | Any of the nine names above |
 | `size`, `edge`, `fill` | `"regular"` = 64 pt, `"small"` = 32 pt, `"compact"` = 20 pt. `edge` sets a custom square size; `fill` uses the parent box. The two compact sizes share the compact tuning. |
 | `orbStyle` | Inline style of the Orb's own box, not the parent. |
 | `color`, `farColor` | Optional near/far depth colors (CSS color strings); unset uses matte ink. |
 | `darkSurface` | Override system light/dark shading when the container has its own color scheme. |
-| `renderer` | `"auto"` (default) and `"shader"` prefer GPU and fall back to Canvas; `"canvas"` forces the reference-geometry renderer. |
+| `renderer` | `"auto"` (default) and `"shader"` prefer GPU for Searching and Breathing, with Canvas fallback; `"canvas"` forces the reference-geometry renderer. |
 | `active`, `visible` | Either false pauses. Pass the actual visibility for a non-virtualized custom list; the Orb does not observe arbitrary ancestors. |
 | `phase` | Fix the frame at an unscaled time in seconds, for snapshots and comparisons. |
 | `label` | Optional accessible image label; omit when a nearby label already describes it. |
@@ -58,27 +69,31 @@ Use `v0.1.0` if you need the old TSX-only package.
 Use the Git dependency with your app's matching NSH version:
 
 ```toml
-nsh-thinking-orbs = { git = "https://github.com/brookqin/nsh-thinking-orbs", tag = "v0.2.0" }
+nsh-thinking-orbs = { git = "https://github.com/brookqin/nsh-thinking-orbs", tag = "v0.3.0" }
 ```
 
 ```rust
 use nsh_core::prelude::*;
-use nsh_thinking_orbs::thinking_orb;
+use nsh_thinking_orbs::{OrbVariant, thinking_orb};
 
 fn status_card() -> impl IntoElement {
     view().w(px(128.)).h(px(84.)).rounded(px(16.))
-        .child(thinking_orb().fill(true).phase(Some(0.6)))
+        .child(thinking_orb().fill(true).variant(Some(OrbVariant::Connecting.as_str().into())))
 }
 ```
 
 For an **existing Canvas** instead of a child element, use
 `paint_frame(painter, bounds, variant, detail, seconds, palette)`. It appends
 the Orb draw operations to the supplied NSH `Painter`; it adds no UI node.
-Use `frame(variant, detail, seconds)` and `Palette::dot_color` to consume the
-z-sorted geometry in a different renderer. Coordinates use the reference
+Use `frame_geometry(variant, detail, seconds)` and the palette helpers in a
+different renderer. Draw its `lines` first, then its depth-sorted `dots`. The
+older `frame` function returns only dots. Coordinates use the reference
 20 pt or 64 pt square, available via `detail.edge()`.
 
 ## Visual comparison
+
+[All nine effects on light and dark surfaces](docs/all-effects-macos.png)
+(AppKit, Rust Canvas).
 
 Rust component imported by the TSX demo on AppKit:
 [searching](docs/rust-searching-macos.png) ·
@@ -99,15 +114,16 @@ the Rust Canvas geometry against those lists.
 cargo test
 cd demo
 nsh check
-nsh test App.test.tsx
+nsh test --target macos App.test.tsx
 nsh run --window-size 720x740 .
 nsh test --target macos platform/Render.test.ts
 ```
 
 `cargo test` validates the shader through NSH, compiles the Rust example and
-checks both presets and reference sizes against all 16 upstream sample frames.
-The gallery places GPU and Canvas side by side at the same phase on both
-backgrounds. The [v0.2.0 AppKit benchmark](docs/benchmark-macos.md) compares
+checks all nine presets at both reference sizes against 72 upstream sample
+frames, including Connecting strokes. Open **All effects** for nine stills on light and dark, then pick a card and
+select **Play** to animate it. Searching and Breathing also show both
+backends at the same phase when still. The [v0.2.0 AppKit benchmark](docs/benchmark-macos.md) compares
 Shader and Canvas with 1, 16 and 64 active Orbs for both effects. On the test
 Mac, 64 Orbs held about 60 FPS on Shader versus 50 (Searching) or 26
 (Breathing) on Canvas, with higher Shader memory use.

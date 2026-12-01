@@ -1,6 +1,6 @@
 //! Native Shell status orbs. The drawing has no background or container chrome.
 use nsh_core::{
-    canvas::{FillRule, Num, Path, PathOp},
+    canvas::{FillRule, LineCap, Num, Path, PathOp},
     color::Rgba,
     element::Style,
     platform::Lifecycle,
@@ -10,7 +10,7 @@ use nsh_core::{
 use std::sync::OnceLock;
 
 mod geometry;
-pub use geometry::{Detail, Dot, OrbVariant, frame};
+pub use geometry::{Detail, Dot, Line, OrbFrame, OrbVariant, frame, frame_geometry};
 
 /// Matte ink on the intended surface, or an application-provided depth ramp.
 #[derive(Clone, Copy, Debug)]
@@ -26,8 +26,17 @@ fn mix(a: f32, b: f32, t: f32) -> f32 {
 impl Palette {
     /// Map a frame dot to straight sRGB and alpha.
     pub fn dot_color(self, dot: &Dot) -> Rgba {
-        let w = dot.white.clamp(0.0, 1.0) as f32;
-        let alpha = dot.alpha as f32;
+        self.ink(dot.white, dot.alpha)
+    }
+
+    /// Map a stroke to straight sRGB and alpha.
+    pub fn line_color(self, line: &Line) -> Rgba {
+        self.ink(line.white, line.alpha)
+    }
+
+    fn ink(self, white: f64, alpha: f64) -> Rgba {
+        let w = white.clamp(0.0, 1.0) as f32;
+        let alpha = alpha as f32;
         match self {
             Self::Matte { dark } => {
                 let gray = if dark { 1.0 - w } else { w };
@@ -68,12 +77,32 @@ pub fn paint_frame(
     let scale = side / detail.edge() as f32;
     let x0 = area.origin.x.0 + (w - side) * 0.5;
     let y0 = area.origin.y.0 + (h - side) * 0.5;
-    frame(variant, detail, seconds)
+    let geometry = frame_geometry(variant, detail, seconds);
+    let x = |v| Num::Const(x0 + v as f32 * scale);
+    let y = |v| Num::Const(y0 + v as f32 * scale);
+    let painter = painter.save();
+    let painter = if geometry.lines.is_empty() {
+        painter
+    } else {
+        painter.line_cap(LineCap::Butt).line_dash(&[])
+    };
+    let painter = geometry.lines.iter().fold(painter, |p, l| {
+        let path: Path = [
+            PathOp::MoveTo(x(l.x1), y(l.y1)),
+            PathOp::LineTo(x(l.x2), y(l.y2)),
+        ]
+        .into();
+        p.stroke_color(palette.line_color(l).to_hsla())
+            .line_width(px(l.width as f32 * scale))
+            .stroke_path(&path)
+    });
+    geometry
+        .dots
         .iter()
-        .fold(painter.save(), |p, d| {
+        .fold(painter, |p, d| {
             let path: Path = [PathOp::Arc {
-                x: Num::Const(x0 + d.x as f32 * scale),
-                y: Num::Const(y0 + d.y as f32 * scale),
+                x: x(d.x),
+                y: y(d.y),
                 radius: Num::Const(d.radius as f32 * scale),
                 start: Num::Const(0.0),
                 end: Num::Const(std::f32::consts::TAU),
@@ -95,7 +124,8 @@ fn program() -> Option<Shader> {
 
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct ThinkingOrbProps {
-    /// searching (default) or breathing.
+    /// working, searching (default), solving, listening, connecting, weaving,
+    /// composing, breathing, or shaping.
     pub variant: Prop<Option<SharedString>>,
     /// small (32 pt, compact geometry), compact (20 pt), or regular (64 pt).
     pub size: Prop<Option<SharedString>>,
@@ -110,7 +140,7 @@ pub struct ThinkingOrbProps {
     pub far_color: Prop<Option<SharedString>>,
     /// Override system light/dark shading to suit a custom surface.
     pub dark_surface: Prop<Option<bool>>,
-    /// auto/shader prefer WGSL; canvas is the reference-geometry renderer.
+    /// auto/shader prefer WGSL where implemented; other variants use Canvas.
     pub renderer: Prop<Option<SharedString>>,
     /// False pauses motion. Defaults to true.
     pub active: Prop<Option<bool>>,
@@ -133,11 +163,11 @@ impl ThinkingOrbProps {
         }
     }
     fn variant(&self) -> OrbVariant {
-        if self.variant.get().as_deref() == Some("breathing") {
-            OrbVariant::Breathing
-        } else {
-            OrbVariant::Searching
-        }
+        self.variant
+            .get()
+            .as_deref()
+            .and_then(OrbVariant::from_name)
+            .unwrap_or_default()
     }
     fn palette(&self) -> Palette {
         let dark = self.dark_surface.get().unwrap_or_else(dark);
@@ -227,6 +257,7 @@ pub fn ThinkingOrb(props: ThinkingOrbProps, _cx: Scope<NoEvent>) -> impl IntoEle
             when(
                 move || {
                     has_program
+                        && choose.variant().supports_shader()
                         && shaders_available()
                         && choose.renderer.get().as_deref() != Some("canvas")
                 },
@@ -356,6 +387,40 @@ mod tests {
             1
         );
         assert_eq!(drawing.ops.last(), Some(&CanvasOp::Restore));
+    }
+
+    #[test]
+    fn connecting_draws_strokes_before_dots() {
+        use nsh_core::canvas::CanvasOp;
+        let variant = OrbVariant::Connecting;
+        let detail = Detail::Regular;
+        let geometry = frame_geometry(variant, detail, 0.5);
+        assert!(!geometry.lines.is_empty());
+        let drawing = paint_frame(
+            Painter::new(),
+            bounds(point(px(0.), px(0.)), size(px(64.), px(64.))),
+            variant,
+            detail,
+            0.5,
+            Palette::Matte { dark: false },
+        )
+        .finish();
+        let order: Vec<_> = drawing
+            .ops
+            .iter()
+            .filter_map(|op| match op {
+                CanvasOp::Stroke(Some(_)) => Some(false),
+                CanvasOp::Fill(Some(_), _) => Some(true),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(order.len(), geometry.lines.len() + geometry.dots.len());
+        assert!(
+            order[..geometry.lines.len()]
+                .iter()
+                .all(|&is_fill| !is_fill)
+        );
+        assert!(order[geometry.lines.len()..].iter().all(|&is_fill| is_fill));
     }
 
     #[test]

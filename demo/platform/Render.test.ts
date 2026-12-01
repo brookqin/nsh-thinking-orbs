@@ -1,24 +1,35 @@
-// Run explicitly with nsh test --target macos.
+// Run with nsh test --target macos.
 import { expect, open, test } from "nsh/test";
 
-test("renders fixed searching and breathing poses on graphical host", async () => {
-  const app = await open("../App.tsx", { width: 660, height: 635 });
-  await app.wait(1100);
+const modes = ["Working", "Searching", "Solving", "Listening", "Connecting", "Weaving", "Composing", "Breathing", "Shaping"];
+
+test("renders all nine presets in a custom AppKit container", async () => {
+  const app = await open("../App.tsx", { width: 660, height: 640 });
   expect(app.texts()).toContain("Shader available");
 
-  expect((await app.screenshot("/tmp/orbs-v02-searching.png")).length).toBeGreaterThan(1000);
-  await app.press("Breathing");
-  await app.wait(250);
-  expect(app.texts()).toContain("Shader available");
+  for (const mode of modes) {
+    await app.press(mode);
+    await app.wait(200);
+    expect(app.shows("label:Light canvas preview")).toBe(true);
+    expect(app.shows("label:Dark canvas preview")).toBe(true);
+    const gpu = mode === "Searching" || mode === "Breathing";
+    expect(app.shows("label:Light shader preview")).toBe(gpu);
+    expect(app.shows("label:Dark shader preview")).toBe(gpu);
+    expect((await app.screenshot(`/tmp/nsh-orbs-${mode.toLowerCase()}-regular.png`)).length).toBeGreaterThan(1000);
+    await app.press("Size");
+    await app.wait(200);
+    expect((await app.screenshot(`/tmp/nsh-orbs-${mode.toLowerCase()}-compact.png`)).length).toBeGreaterThan(1000);
+    await app.press("Size");
+  }
 
-  expect((await app.screenshot("/tmp/orbs-v02-breathing.png")).length).toBeGreaterThan(1000);
-  await app.press("Size");
-  await app.wait(250);
-  expect((await app.screenshot("/tmp/orbs-v02-compact.png")).length).toBeGreaterThan(1000);
-  await app.press("Canvas");
-  await app.press("16 orbs");
-  await app.wait(350);
-  await app.press("Visibility");
+  await app.press("All effects");
+  await app.wait(300);
+  for (const mode of modes) expect(app.shows(`label:Open ${mode}`)).toBe(true);
+  expect((await app.screenshot("/tmp/nsh-orbs-atlas.png")).length).toBeGreaterThan(1000);
+  await app.press("Open Shaping");
+  expect(app.shows("label:Light canvas preview")).toBe(true);
   await app.press("Shader");
-  expect(app.texts()).toContain("shader · breathing · 16 orbs");
-});
+  expect(app.texts()).toContain("canvas · shaping · 1 orbs");
+  await app.press("Breathing");
+  expect(app.texts()).toContain("shader · breathing · 1 orbs");
+}, 75000);
