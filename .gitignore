@@ -1,0 +1,4 @@
+.nsh/
+nsh.lock
+.DS_Store
+*.log
