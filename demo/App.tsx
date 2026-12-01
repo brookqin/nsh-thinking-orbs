@@ -16,7 +16,7 @@ function Preview(props: { dark: boolean; renderer: OrbRenderer; variant: OrbVari
           darkSurface={props.dark}
           variant={props.variant}
           renderer={props.renderer}
-          phase={0.4}
+          phase={1.7 / (props.variant === "searching" ? (props.regular ? 2.015 : 2.665) : (props.regular ? 3.24 : 3.78))}
           label={`${props.dark ? "Dark" : "Light"} ${props.renderer} preview`}
           size={props.regular ? "regular" : "small"}
         />

@@ -80,6 +80,11 @@ z-sorted geometry in a different renderer. Coordinates use the reference
 
 ## Visual comparison
 
+Rust component imported by the TSX demo on AppKit:
+[searching](docs/rust-searching-macos.png) ·
+[breathing](docs/rust-breathing-macos.png) ·
+[32 pt preset](docs/rust-compact-macos.png).
+
 [Searching on light and dark](docs/reference-searching.png) ·
 [Breathing on light and dark](docs/reference-breathing.png)
 

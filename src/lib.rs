@@ -1,5 +1,6 @@
 //! Native Shell status orbs. The drawing has no background or container chrome.
 use nsh_core::{
+    canvas::{FillRule, Num, Path, PathOp},
     color::Rgba,
     element::Style,
     platform::Lifecycle,
@@ -69,17 +70,20 @@ pub fn paint_frame(
     let y0 = area.origin.y.0 + (h - side) * 0.5;
     frame(variant, detail, seconds)
         .iter()
-        .fold(painter, |p, d| {
-            p.begin_path()
-                .arc(
-                    px(x0 + d.x as f32 * scale),
-                    px(y0 + d.y as f32 * scale),
-                    px(d.radius as f32 * scale),
-                    Radians(0.0),
-                    Radians(std::f32::consts::TAU),
-                )
-                .fill_color(palette.dot_color(d).to_hsla())
+        .fold(painter.save(), |p, d| {
+            let path: Path = [PathOp::Arc {
+                x: Num::Const(x0 + d.x as f32 * scale),
+                y: Num::Const(y0 + d.y as f32 * scale),
+                radius: Num::Const(d.radius as f32 * scale),
+                start: Num::Const(0.0),
+                end: Num::Const(std::f32::consts::TAU),
+                ccw: false,
+            }]
+            .into();
+            p.fill_color(palette.dot_color(d).to_hsla())
+                .fill_path(&path, FillRule::NonZero)
         })
+        .restore()
 }
 
 fn program() -> Option<Shader> {
@@ -323,6 +327,37 @@ fn native(registry: &mut Registry) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn custom_painter_fills_every_dot_without_replacing_caller_path() {
+        use nsh_core::canvas::CanvasOp;
+        let variant = OrbVariant::Breathing;
+        let detail = Detail::Compact;
+        let drawing = paint_frame(
+            Painter::new().begin_path().move_to(px(3.), px(4.)),
+            bounds(point(px(30.), px(10.)), size(px(120.), px(64.))),
+            variant,
+            detail,
+            0.4,
+            Palette::Matte { dark: false },
+        )
+        .finish();
+        let fills = drawing
+            .ops
+            .iter()
+            .filter(|op| matches!(op, CanvasOp::Fill(Some(_), _)))
+            .count();
+        assert_eq!(fills, frame(variant, detail, 0.4).len());
+        assert_eq!(
+            drawing
+                .ops
+                .iter()
+                .filter(|op| matches!(op, CanvasOp::BeginPath))
+                .count(),
+            1
+        );
+        assert_eq!(drawing.ops.last(), Some(&CanvasOp::Restore));
+    }
+
     #[test]
     fn nshell_compiles_shader() {
         Shader::compile(include_str!("orb.wgsl")).unwrap();
