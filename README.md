@@ -107,8 +107,10 @@ nsh test --target macos platform/Render.test.ts
 `cargo test` validates the shader through NSH, compiles the Rust example and
 checks both presets and reference sizes against all 16 upstream sample frames.
 The gallery places GPU and Canvas side by side at the same phase on both
-backgrounds. The [AppKit benchmark for v0.1.0](https://github.com/brookqin/nsh-thinking-orbs/blob/v0.1.0/docs/benchmark-macos.md)
-is historical; the denser depth renderer in this version needs a new benchmark.
+backgrounds. The [v0.2.0 AppKit benchmark](docs/benchmark-macos.md) compares
+Shader and Canvas with 1, 16 and 64 active Orbs for both effects. On the test
+Mac, 64 Orbs held about 60 FPS on Shader versus 50 (Searching) or 26
+(Breathing) on Canvas, with higher Shader memory use.
 
 Geometry and test data adapted from
 [Jakub Antalik's thinking-orbs](https://github.com/Jakubantalik/thinking-orbs/tree/de85557ca220332586d070d8788c0e1d6e877a0d)
