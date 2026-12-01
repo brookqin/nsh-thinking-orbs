@@ -27,7 +27,7 @@ requested, instead of scanning every dot and line at every fragment.
 On NSH 0.7.2 (the tested host version), with a Rust toolchain installed:
 
 ```sh
-nsh add github:brookqin/nsh-thinking-orbs@0.3.0
+nsh add github:brookqin/nsh-thinking-orbs@0.4.0
 ```
 
 ```tsx
@@ -69,7 +69,7 @@ Use `v0.1.0` if you need the old TSX-only package.
 Use the Git dependency with your app's matching NSH version:
 
 ```toml
-nsh-thinking-orbs = { git = "https://github.com/brookqin/nsh-thinking-orbs", tag = "v0.3.0" }
+nsh-thinking-orbs = { git = "https://github.com/brookqin/nsh-thinking-orbs", tag = "v0.4.0" }
 ```
 
 ```rust
@@ -108,6 +108,43 @@ the original project's golden draw lists rendered to a Canvas on the right.
 Both sides use the same phase. The golden test below separately verifies
 the Rust Canvas geometry against those lists.
 
+## Voice Dither
+
+A separate, non-interactive overlay for a chat input, recording card or HUD.
+Give the parent explicit dimensions and clip its rounded corners. This effect
+takes a normalized amplitude `level`; use a smoothed RMS/peak envelope from
+your app, or drive it yourself. The component never reads a microphone.
+
+```tsx
+import { View } from "nsh";
+import { VoiceDither } from "nsh-thinking-orbs";
+
+<View class="relative overflow-hidden rounded-2xl bg-[#171b24]"
+  style={{ width: 360, height: 104 }}>
+  <VoiceDither level={0.6} darkSurface pixelSize={2.8}
+    overlayStyle={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }} />
+  <ChatInput />
+</View>
+```
+
+The Rust builder is `voice_dither().level(Some(0.6))`. Set `pixelSize` in
+points, `reach` to scale the height, `strength` for opacity, and `leftColor`,
+`midColor`, `rightColor` for custom anchor colors (`left_color`, etc. in
+Rust). Zero level is transparent. `paused` freezes the clock, `phase` is a
+fixed time in seconds, and `active={false}` hides the effect and stops its
+clock. Like the Orbs, it respects reduced motion and app backgrounding.
+
+WGSL renders the colored 4×4 Bayer grid, lifted band and soft halo in one
+layer. `renderer="canvas"` forces the bounded, batched Rust fallback; it
+keeps the pixel field without the soft halo. This is an adaptation of
+[Voice Glow's free Dither look](https://libraries.dev/voice), not a pixel-exact
+port or an implementation of Studio features. [Source reference](https://github.com/Jakubantalik/Libraries.dev/blob/4eb9191ded60c1384ee100ae4c5ecf3c92fcba58/packages/voice-glow/src/pixel.ts)
+· [MIT notice](LICENSE-VOICE-GLOW).
+
+[AppKit preview](docs/voice-dither-macos.png). In the lab select **Voice
+Dither**, then **Play demo** or move **Voice level**. The demo uses only
+synthetic levels.
+
 ## Verification
 
 ```sh
@@ -117,6 +154,7 @@ nsh check
 nsh test --target macos App.test.tsx
 nsh run --window-size 720x740 .
 nsh test --target macos platform/Render.test.ts
+nsh test --target macos platform/Voice.test.ts
 ```
 
 `cargo test` validates the shader through NSH, compiles the Rust example and

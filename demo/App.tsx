@@ -1,5 +1,6 @@
 import { computed, mount, Scroll, shadersAvailable, signal, Text, View, type JSX } from "nsh";
 import { ThinkingOrb } from "nsh-thinking-orbs";
+import { VoiceDemo } from "./VoiceDemo";
 type OrbRenderer = "shader" | "canvas";
 const presets = [
   ["working", "Working", 1.885, 3.9],
@@ -50,84 +51,96 @@ function App(): JSX.Element {
   const active = signal(true);
   const playComparison = signal(false);
   const overview = signal(false);
+  const voice = signal(false);
   const effective = () => renderer() === "shader" && canUseShader(variant()) ? "shader" : "canvas";
   return (
     <Scroll class="flex-1 bg-background">
       <View class="gap-4 p-5">
         <Text class="text-2xl font-semibold text-foreground">Thinking Orbs Lab</Text>
-        <Text class="text-muted-foreground">{overview() ? "Nine original states · light and dark · select any card"
-          : !compare() ? `${effective()} · ${variant()} · ${quantity()} orbs`
-          : canUseShader(variant()) ? (playComparison() ? "Live Shader and Canvas on light and dark surfaces"
-              : "Same phase, two engines, on light and dark surfaces")
-          : `${variant()} · Rust Canvas on light and dark surfaces`}</Text>
-        <If when={!overview()}>
-          <Text class="text-muted-foreground">{canUseShader(variant()) ? "Shader available"
-            : "Rust Canvas · reference geometry"}</Text>
-        </If>
-        <View class="flex-row flex-wrap gap-2">
-          <Action text={overview() ? "Back" : "All effects"} onPress={() => overview.set(!overview())} />
-          <If when={!overview()}>
-            <Action text="Compare" onPress={() => compare.set(!compare())} />
-            <Action text="Shader" onPress={() => { renderer.set("shader"); compare.set(false); overview.set(false); }} />
-            <Action text="Canvas" onPress={() => { renderer.set("canvas"); compare.set(false); overview.set(false); }} />
-            <Action text="1 orb" onPress={() => { quantity.set(1); compare.set(false); overview.set(false); }} />
-            <Action text="16 orbs" onPress={() => { quantity.set(16); compare.set(false); overview.set(false); }} />
-            <Action text="64 orbs" onPress={() => { quantity.set(64); compare.set(false); overview.set(false); }} />
-            <Action text="Size" onPress={() => regular.set(!regular())} />
-            <Action text={compare() ? (playComparison() ? "Still" : "Play") : "Freeze"}
-              onPress={() => compare() ? playComparison.set(!playComparison()) : frozen.set(!frozen())} />
-            <Action text="Visibility" onPress={() => active.set(!active())} />
-          </If>
-        </View>
-        <If when={!overview()}>
-          <View class="flex-row flex-wrap gap-2">
-            <Each of={presets}>{(preset) => <Action text={preset()[1]} onPress={() => { variant.set(preset()[0]); overview.set(false); }} />}</Each>
+        <If when={voice() || !overview()}>
+          <View class="items-start">
+            <Action text={voice() ? "Back to Orbs" : "Voice Dither"} onPress={() => voice.set(!voice())} />
           </View>
         </If>
-        <If when={!overview()} else={
-          <View class="flex-row flex-wrap gap-3">
-            <Each of={presets}>{(preset) =>
-              <View class="gap-2 rounded-xl bg-secondary p-3" style={{ width: 192 }}
-                role="button" accessibilityLabel={`Open ${preset()[1]}`}
-                onPress={() => { variant.set(preset()[0]); compare.set(true); overview.set(false); }}>
-                <Text class="font-semibold text-secondary-foreground">{preset()[1]}</Text>
-                <View class="flex-row gap-2">
-                  <View class="items-center rounded-lg bg-[#f4f5f6] p-1.5" style={{ width: 78 }}>
-                    <ThinkingOrb variant={preset()[0]} renderer="canvas" phase={1.7 / preset()[2]} darkSurface={false} />
-                  </View>
-                  <View class="items-center rounded-lg bg-[#151922] p-1.5" style={{ width: 78 }}>
-                    <ThinkingOrb variant={preset()[0]} renderer="canvas" phase={1.7 / preset()[2]} darkSurface />
-                  </View>
-                </View>
-              </View>
-            }</Each>
-          </View>
-        }>
-          <If when={compare()} else={
-            <View class="flex-row flex-wrap gap-2" style={{ maxWidth: regular() ? 570 : 318 }}>
-              <Each of={items()}>
-                {(i) => <View testID={`orb-${i()}`}><ThinkingOrb variant={variant()} renderer={renderer()} size={regular() ? "regular" : "small"} phase={frozen() ? 0.4 : undefined} visible={active()} /></View>}
-              </Each>
+        <If when={voice()} else={
+          <View class="gap-4">
+            <Text class="text-muted-foreground">{overview() ? "Nine original states · light and dark · select any card"
+              : !compare() ? `${effective()} · ${variant()} · ${quantity()} orbs`
+              : canUseShader(variant()) ? (playComparison() ? "Live Shader and Canvas on light and dark surfaces"
+                  : "Same phase, two engines, on light and dark surfaces")
+              : `${variant()} · Rust Canvas on light and dark surfaces`}</Text>
+            <If when={!overview()}>
+              <Text class="text-muted-foreground">{canUseShader(variant()) ? "Shader available"
+                : "Rust Canvas · reference geometry"}</Text>
+            </If>
+            <View class="flex-row flex-wrap gap-2">
+              <Action text={overview() ? "Back" : "All effects"} onPress={() => overview.set(!overview())} />
+              <If when={!overview()}>
+                <Action text="Compare" onPress={() => compare.set(!compare())} />
+                <Action text="Shader" onPress={() => { renderer.set("shader"); compare.set(false); overview.set(false); }} />
+                <Action text="Canvas" onPress={() => { renderer.set("canvas"); compare.set(false); overview.set(false); }} />
+                <Action text="1 orb" onPress={() => { quantity.set(1); compare.set(false); overview.set(false); }} />
+                <Action text="16 orbs" onPress={() => { quantity.set(16); compare.set(false); overview.set(false); }} />
+                <Action text="64 orbs" onPress={() => { quantity.set(64); compare.set(false); overview.set(false); }} />
+                <Action text="Size" onPress={() => regular.set(!regular())} />
+                <Action text={compare() ? (playComparison() ? "Still" : "Play") : "Freeze"}
+                  onPress={() => compare() ? playComparison.set(!playComparison()) : frozen.set(!frozen())} />
+                <Action text="Visibility" onPress={() => active.set(!active())} />
+              </If>
             </View>
-          }>
-            <If when={canUseShader(variant())} else={
-              <View class="flex-row flex-wrap gap-4">
-                <Preview dark={false} renderer="canvas" variant={variant()} regular={regular()} live={playComparison()} />
-                <Preview dark renderer="canvas" variant={variant()} regular={regular()} live={playComparison()} />
-              </View>
-            }>
-              <View class="gap-3">
-                <View class="flex-row flex-wrap gap-4">
-                  <Preview dark={false} renderer="shader" variant={variant()} regular={regular()} live={playComparison()} />
-                  <Preview dark={false} renderer="canvas" variant={variant()} regular={regular()} live={playComparison()} />
-                </View>
-                <View class="flex-row flex-wrap gap-4">
-                  <Preview dark renderer="shader" variant={variant()} regular={regular()} live={playComparison()} />
-                  <Preview dark renderer="canvas" variant={variant()} regular={regular()} live={playComparison()} />
-                </View>
+            <If when={!overview()}>
+              <View class="flex-row flex-wrap gap-2">
+                <Each of={presets}>{(preset) => <Action text={preset()[1]} onPress={() => { variant.set(preset()[0]); overview.set(false); }} />}</Each>
               </View>
             </If>
-        </If>
+            <If when={!overview()} else={
+              <View class="flex-row flex-wrap gap-3">
+                <Each of={presets}>{(preset) =>
+                  <View class="gap-2 rounded-xl bg-secondary p-3" style={{ width: 192 }}
+                    role="button" accessibilityLabel={`Open ${preset()[1]}`}
+                    onPress={() => { variant.set(preset()[0]); compare.set(true); overview.set(false); }}>
+                    <Text class="font-semibold text-secondary-foreground">{preset()[1]}</Text>
+                    <View class="flex-row gap-2">
+                      <View class="items-center rounded-lg bg-[#f4f5f6] p-1.5" style={{ width: 78 }}>
+                        <ThinkingOrb variant={preset()[0]} renderer="canvas" phase={1.7 / preset()[2]} darkSurface={false} />
+                      </View>
+                      <View class="items-center rounded-lg bg-[#151922] p-1.5" style={{ width: 78 }}>
+                        <ThinkingOrb variant={preset()[0]} renderer="canvas" phase={1.7 / preset()[2]} darkSurface />
+                      </View>
+                    </View>
+                  </View>
+                }</Each>
+              </View>
+            }>
+              <If when={compare()} else={
+                <View class="flex-row flex-wrap gap-2" style={{ maxWidth: regular() ? 570 : 318 }}>
+                  <Each of={items()}>
+                    {(i) => <View testID={`orb-${i()}`}><ThinkingOrb variant={variant()} renderer={renderer()} size={regular() ? "regular" : "small"} phase={frozen() ? 0.4 : undefined} visible={active()} /></View>}
+                  </Each>
+                </View>
+              }>
+                <If when={canUseShader(variant())} else={
+                  <View class="flex-row flex-wrap gap-4">
+                    <Preview dark={false} renderer="canvas" variant={variant()} regular={regular()} live={playComparison()} />
+                    <Preview dark renderer="canvas" variant={variant()} regular={regular()} live={playComparison()} />
+                  </View>
+                }>
+                  <View class="gap-3">
+                    <View class="flex-row flex-wrap gap-4">
+                      <Preview dark={false} renderer="shader" variant={variant()} regular={regular()} live={playComparison()} />
+                      <Preview dark={false} renderer="canvas" variant={variant()} regular={regular()} live={playComparison()} />
+                    </View>
+                    <View class="flex-row flex-wrap gap-4">
+                      <Preview dark renderer="shader" variant={variant()} regular={regular()} live={playComparison()} />
+                      <Preview dark renderer="canvas" variant={variant()} regular={regular()} live={playComparison()} />
+                    </View>
+                  </View>
+                </If>
+            </If>
+            </If>
+          </View>
+        }>
+          <VoiceDemo />
         </If>
       </View>
     </Scroll>
