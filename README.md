@@ -163,6 +163,10 @@ A transparent voice visualizer with two looks inspired by the public MIT
 [Voice Ring](https://libraries.dev/voice-ring): a layered, glassy spectrum
 with bloom, and a pair of gray tubes that open into a turning globe.
 
+![Voice Ring animation on macOS: Spectrum in processing mode and Mono in speaking mode](docs/voice-ring-preview.gif)
+
+*AppKit capture with synthetic levels. No microphone required.*
+
 ```tsx
 import { VoiceRing } from "nsh-thinking-orbs";
 
