@@ -1,1 +1,0 @@
-{"name":"nsh-thinking-orbs","version":"0.1.0","nsh":">=0.7.2","exports":{"nsh-thinking-orbs":"src/index.tsx"}}

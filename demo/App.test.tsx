@@ -1,7 +1,9 @@
 import { expect, open, test } from "nsh/test";
 test("switches mode, renderer, instance count and pause controls", async () => {
   const app = await open("./App.tsx", { width: 720, height: 860 });
-  expect(app.texts()).toContain("Matched pose: left Shader, right Canvas");
+  expect(app.texts()).toContain("Same phase, two engines, on light and dark surfaces");
+  expect(app.shows("label:Light shader preview")).toBe(true);
+  expect(app.shows("label:Dark canvas preview")).toBe(true);
   await app.press("Canvas");
   await app.press("Breathing");
   await app.press("16 orbs");
@@ -16,5 +18,5 @@ test("switches mode, renderer, instance count and pause controls", async () => {
   expect(app.count("id:orb-64")).toBe(0);
   await app.press("Visibility");
   await app.press("Compare");
-  expect(app.texts()).toContain("Matched pose: left Shader, right Canvas");
+  expect(app.texts()).toContain("Same phase, two engines, on light and dark surfaces");
 });

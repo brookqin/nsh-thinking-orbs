@@ -1,81 +1,102 @@
 # NSH Thinking Orbs
 
-Shader-driven dotted status indicators for [Native Shell](https://nsh.dev/).
-This first version has a scanning globe (`searching`) and a breathing ring
-(`breathing`), at 32 or 64 pt. No native extension or npm runtime dependency.
-These are original implementations inspired by the references below, not
-pixel-for-pixel ports of their nine designs.
+Transparent, depth-shaded activity indicators for [Native Shell](https://nsh.dev/).
+The implementation is a Rust nshm. Rust and TSX use the same component, and
+both renderers leave all surrounding UI to the caller.
+
+- `searching`: a rotating 3D dot globe with a sweeping meridian.
+- `breathing`: layered strands forming a slowly deforming ring.
+- GPU: WGSL selects a bounded set of local candidates. There is no per-frame
+  TSX work or view per dot. It approximates depth compositing near overlaps.
+- Canvas: the original projected geometry, back-to-front drawing and matte
+  depth shading. Also serves as the automatic fallback when shaders are off.
+
+## TSX
+
+On NSH 0.7.2 (the tested host version), with a Rust toolchain installed:
 
 ```sh
-nsh add github:brookqin/nsh-thinking-orbs@0.1.0
+nsh add github:brookqin/nsh-thinking-orbs@0.2.0
 ```
 
 ```tsx
+import { Text, View } from "nsh";
 import { ThinkingOrb } from "nsh-thinking-orbs";
 
-<ThinkingOrb variant="searching" size="small" label="Searching…" />
-<ThinkingOrb variant="breathing" color="#38bdf8" />
+<View class="flex-row items-center gap-3 rounded-2xl bg-[#151922] p-4">
+  <View style={{ width: 120, height: 64 }}>
+    <ThinkingOrb fill variant="searching" darkSurface />
+  </View>
+  <Text class="text-white">Searching…</Text>
+</View>
 ```
 
-| Prop | Default | Behavior |
-| --- | --- | --- |
-| `variant` | `"searching"` | Scanning globe or `"breathing"` ring |
-| `size` | `"regular"` | 64 pt; `"small"` is 32 pt |
-| `color` | Theme ink | Optional CSS color |
-| `renderer` | `"auto"` | Prefer Shader; `"canvas"` forces Canvas. `"shader"` also falls back if the host cannot draw shaders. |
-| `active`, `visible` | `true` | Either false freezes motion. For custom or non-virtualized lists, pass the owner's actual visibility. |
-| `phase` | — | Render a fixed time in seconds, handy for comparing both renderers |
-| `label` | — | Optional accessible image label. Leave unset when adjacent status text already describes the orb. |
+The same transparent child works in a button, a square icon slot, a HUD or an
+absolutely-positioned overlay. Give the parent real dimensions when using
+`fill` and set alignment or position outside the Orb. Inside a rectangular box
+the effect is centered and fits its shortest dimension.
 
-Reduce Motion renders a representative static pose. The app's background state
-pauses both paths. The component does not compute scroll visibility itself:
-Canvas releases its shared display callback when its last active instance
-unmounts or pauses; pass `visible` if offscreen Canvas rows stay mounted.
-Native Shader culling is backend-dependent. For long logs, prefer static orbs
-except for active rows.
+| Option | Behavior |
+| --- | --- |
+| `variant` | `"searching"` (default) or `"breathing"` |
+| `size`, `edge`, `fill` | `"regular"` = 64 pt, `"small"` = 32 pt, `"compact"` = 20 pt. `edge` sets a custom square size; `fill` uses the parent box. The two compact sizes share the compact tuning. |
+| `orbStyle` | Inline style of the Orb's own box, not the parent. |
+| `color`, `farColor` | Optional near/far depth colors (CSS color strings); unset uses matte ink. |
+| `darkSurface` | Override system light/dark shading when the container has its own color scheme. |
+| `renderer` | `"auto"` (default) and `"shader"` prefer GPU and fall back to Canvas; `"canvas"` forces the reference-geometry renderer. |
+| `active`, `visible` | Either false pauses. Pass the actual visibility for a non-virtualized custom list; the Orb does not observe arbitrary ancestors. |
+| `phase` | Fix the frame at an unscaled time in seconds, for snapshots and comparisons. |
+| `label` | Optional accessible image label; omit when a nearby label already describes it. |
 
-## Demo and verification
+The component respects Reduce Motion and the app background state. With a
+Rust nshm the TSX host is rebuilt with the crate linked in; upgrading an old
+TSX-only bundle to this version requires a new host, not just a TSX OTA update.
+Use `v0.1.0` if you need the old TSX-only package.
 
-[Searching preview on macOS](docs/searching-macos.png) · [Breathing preview on macOS](docs/breathing-macos.png)
+## Rust
 
-Use NSH **0.7.2** or later; this package was checked against 0.7.2. The demo imports
-the local package via its manifest. There are no changes to NSH itself.
+Use the Git dependency with your app's matching NSH version:
+
+```toml
+nsh-thinking-orbs = { git = "https://github.com/brookqin/nsh-thinking-orbs", tag = "v0.2.0" }
+```
+
+```rust
+use nsh_core::prelude::*;
+use nsh_thinking_orbs::thinking_orb;
+
+fn status_card() -> impl IntoElement {
+    view().w(px(128.)).h(px(84.)).rounded(px(16.))
+        .child(thinking_orb().fill(true).phase(Some(0.6)))
+}
+```
+
+For an **existing Canvas** instead of a child element, use
+`paint_frame(painter, bounds, variant, detail, seconds, palette)`. It appends
+the Orb draw operations to the supplied NSH `Painter`; it adds no UI node.
+Use `frame(variant, detail, seconds)` and `Palette::dot_color` to consume the
+z-sorted geometry in a different renderer. Coordinates use the reference
+20 pt or 64 pt square, available via `detail.edge()`.
+
+## Verification
 
 ```sh
+cargo test
 cd demo
 nsh check
 nsh test App.test.tsx
-nsh run --window-size 720x860 .
-# On a graphical host that supports the chosen target:
+nsh run --window-size 720x740 .
 nsh test --target macos platform/Render.test.ts
-# Optional: take one case per run, compare after warmup.
-nsh test --target macos --fps -v --filter 'Shader 16 searching' platform/Bench.test.ts
-nsh test --target macos --fps -v --filter 'Canvas 16 searching' platform/Bench.test.ts
 ```
 
-The demo opens on a fixed-pose comparison, with Shader on the left and Canvas
-on the right. Select a renderer to enter load mode. Use 1, 16 or 64 instances,
-the same variant, point size, display scaling and visible viewport each time.
-Use the `ORB_BENCH_ACTIVE` and `ORB_BENCH_PAUSED` markers to separate warmup
-and idle from active samples. Record frame p95, missed frames, CPU and GPU where
-the host exposes them; do not compare an active renderer with a paused one or
-with a fallback. NSH's FPS diagnostics are platform-dependent. On a real device,
-measure repeated runs for each backend of interest; there is no speed claim
-without a matched measurement. See the [first measured AppKit comparison](docs/benchmark-macos.md).
+`cargo test` validates the shader through NSH, compiles the Rust example and
+checks both presets and reference sizes against all 16 upstream sample frames.
+The gallery places GPU and Canvas side by side at the same phase on both
+backgrounds. The [AppKit benchmark for v0.1.0](https://github.com/brookqin/nsh-thinking-orbs/blob/v0.1.0/docs/benchmark-macos.md)
+is historical; the denser depth renderer in this version needs a new benchmark.
 
-Run deterministic CPU geometry tests from the repo root with recent Node:
-`node --test tests/geometry.test.ts`.
-
-## Rendering
-
-One `<Shader>` view per orb. The globe finds candidate dot columns by inverse
-projection, and checks at most 15 candidates for a fragment. The ring uses the
-three nearest angular indices. Time advances on the platform, with no per-frame
-JS or per-dot view objects in Shader mode. Canvas iterates the same dot
-positions and ink formulas; antialiasing and overlap blending are not
-pixel-identical. A many-orb view still incurs one composition per orb.
-AppKit and GPUI have different composition paths, so measure them separately.
-
-Inspired by [Jakub Antalik's thinking-orbs](https://github.com/Jakubantalik/thinking-orbs)
-and [Haplo's faithful SwiftUI port](https://github.com/haplollc/ThinkingOrbs),
-both MIT licensed. No upstream code or assets are bundled.
+Geometry and test data adapted from
+[Jakub Antalik's thinking-orbs](https://github.com/Jakubantalik/thinking-orbs/tree/de85557ca220332586d070d8788c0e1d6e877a0d)
+under the [upstream MIT license](LICENSE-UPSTREAM). The
+[Haplo SwiftUI port](https://github.com/haplollc/ThinkingOrbs) was a reference
+for verification strategy. This crate is [MIT licensed](LICENSE).

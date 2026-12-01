@@ -2,3 +2,6 @@
 nsh.lock
 .DS_Store
 *.log
+
+target/
+/Cargo.lock
