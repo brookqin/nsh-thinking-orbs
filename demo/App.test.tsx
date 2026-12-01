@@ -1,15 +1,19 @@
 import { expect, open, test } from "nsh/test";
 test("switches mode, renderer, instance count and pause controls", async () => {
-  const app = await open("./App.tsx");
+  const app = await open("./App.tsx", { width: 720, height: 860 });
   expect(app.texts()).toContain("Matched pose: left Shader, right Canvas");
   await app.press("Canvas");
   await app.press("Breathing");
   await app.press("16 orbs");
   expect(app.texts()).toContain("canvas · breathing · 16 orbs");
+  expect(app.count("id:orb-15")).toBe(1);
+  expect(app.count("id:orb-16")).toBe(0);
   await app.press("Freeze");
   await app.press("Shader");
   await app.press("64 orbs");
   expect(app.texts()).toContain("shader · breathing · 64 orbs");
+  expect(app.count("id:orb-63")).toBe(1);
+  expect(app.count("id:orb-64")).toBe(0);
   await app.press("Visibility");
   await app.press("Compare");
   expect(app.texts()).toContain("Matched pose: left Shader, right Canvas");

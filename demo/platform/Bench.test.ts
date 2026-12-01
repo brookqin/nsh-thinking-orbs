@@ -8,6 +8,8 @@ for (const renderer of ["Shader", "Canvas"] as const) {
       const app = await open("../App.tsx", { width: 720, height: 860 });
       await app.press(renderer);
       await app.press(`${n} orb${n === 1 ? "" : "s"}`);
+      for (let i = 0; i < n; i++) expect(app.shows(`id:orb-${i}`)).toBe(true);
+      expect(app.count(`id:orb-${n}`)).toBe(0);
       if (renderer === "Shader") {
         await app.wait(1500);
         expect(app.texts()).toContain("Shader available");

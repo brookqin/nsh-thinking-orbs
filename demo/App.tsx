@@ -1,4 +1,4 @@
-import { mount, Scroll, shadersAvailable, signal, Text, View, type JSX } from "nsh";
+import { computed, mount, Scroll, shadersAvailable, signal, Text, View, type JSX } from "nsh";
 import { ThinkingOrb, type OrbRenderer, type OrbVariant } from "nsh-thinking-orbs";
 function Action(props: { text: string; onPress: () => void }) {
   return <View role="button" accessibilityLabel={props.text} onPress={props.onPress}
@@ -8,6 +8,7 @@ function App(): JSX.Element {
   const renderer = signal<OrbRenderer>("shader");
   const variant = signal<OrbVariant>("searching");
   const quantity = signal(1);
+  const items = computed(() => Array.from({ length: quantity() }, (_, i) => i));
   const frozen = signal(false);
   const regular = signal(true);
   const compare = signal(true);
@@ -33,7 +34,7 @@ function App(): JSX.Element {
         </View>
         <If when={compare()} else={
           <View class="flex-row flex-wrap gap-2" style={{ maxWidth: regular() ? 570 : 318 }}>
-            <Each of={Array.from({ length: quantity() }, (_, i) => i)}>
+            <Each of={items()}>
               {(i) => <ThinkingOrb testID={`orb-${i()}`} variant={variant()} renderer={renderer()} size={regular() ? "regular" : "small"} phase={frozen() ? 0.4 : undefined} visible={active()} />}
             </Each>
           </View>
