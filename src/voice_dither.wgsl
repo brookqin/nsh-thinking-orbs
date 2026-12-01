@@ -2,26 +2,68 @@
 // This single-pass renderer is an adaptation, not the upstream Canvas engine.
 struct Uniforms {
   level: f32, strength: f32, reach: f32, pixel_size: f32,
-  still: f32, phase: f32, dark: f32,
+  still: f32, phase: f32, dark: f32, variation: f32, seed: f32,
   left_ink: vec4f, mid_ink: vec4f, right_ink: vec4f,
 }
 const BAYER: array<f32, 16> = array<f32, 16>(
   0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0,
   3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
-fn field(p: vec2f, t: f32, level: f32, reach: f32) -> vec2f {
-  let x = p.x;
-  let y = p.y;
-  let sway = 0.085 * sin(t * 0.82);
-  let u = x - sway;
-  let envelope = exp(-3.2 * u * u);
+// Interpolate independent, seeded tracks. Randomness changes the shape,
+// not the grid positions, so pixels do not sparkle at the frame rate.
+fn hash01(key: u32) -> f32 {
+  var n = key;
+  n = (n ^ (n >> 16u)) * 0x7feb352du;
+  n = (n ^ (n >> 15u)) * 0x846ca68bu;
+  return f32((n ^ (n >> 16u)) >> 8u) / 16777216.0;
+}
+fn track(time: f32, lane: u32) -> f32 {
+  let i = i32(floor(time));
+  let f = fract(time);
+  let salt = lane * 0x9e3779b9u ^ u32(uniforms.seed) * 0x85ebca6bu;
+  return mix(hash01(u32(i + 2000000) ^ salt), hash01(u32(i + 2000001) ^ salt),
+    f * f * (3.0 - 2.0 * f));
+}
+fn peak(x: f32, center: f32, width: f32) -> f32 {
+  let d = (x - center) / width;
+  return exp(-0.5 * d * d);
+}
+struct Shape { tracks: vec4f, gains: vec4f }
+fn motion(t: f32) -> Shape {
+  if uniforms.variation <= 0.0 { return Shape(vec4f(0.0), vec4f(0.0)); }
+  return Shape(
+    vec4f(-0.68 + 1.36 * track(t * 0.78, 1u),
+      -0.74 + 0.53 * track(t * 0.91, 2u),
+       0.21 + 0.53 * track(t * 0.68, 3u),
+       0.20 + 0.25 * track(t * 0.59, 4u)),
+    vec4f(0.48 + 0.66 * track(t * 1.21, 5u),
+      0.12 + 0.75 * track(t * 1.46, 6u),
+      0.12 + 0.75 * track(t * 1.17, 7u), 0.0));
+}
+fn profile(x: f32, t: f32, shape: Shape) -> vec3f {
+  let u = x - 0.085 * sin(t * 0.82);
+  let env = exp(-3.2 * u * u);
   let ripple = 0.84 + 0.10 * sin(6.0 * x - t * 2.4) + 0.06 * sin(13.0 * x + t * 1.8);
-  let height = reach * (0.055 + 0.39 * level) * envelope * ripple;
-  let ridge = reach * (0.009 + (0.055 + 0.20 * envelope * ripple) * level);
+  var crest = env * ripple;
+  var density = 1.0;
+  if uniforms.variation > 0.0 {
+    let a = peak(x, shape.tracks.x, shape.tracks.w) * shape.gains.x;
+    let b = peak(x, shape.tracks.y, 0.17) * shape.gains.y;
+    let c = peak(x, shape.tracks.z, 0.19) * shape.gains.z;
+    let accents = max(a, max(b, c)) + 0.16 * min(1.0, a + b + c);
+    crest = mix(crest, min(1.1, 0.08 * env + accents), uniforms.variation);
+    density = mix(1.0, clamp(0.32 + 0.86 * accents, 0.32, 1.0), uniforms.variation);
+  }
+  return vec3f(crest, mix(env, max(env * 0.4, crest), uniforms.variation), density);
+}
+fn field(x: f32, y: f32, column: vec3f, level: f32, reach: f32) -> vec2f {
+  let height = reach * (0.055 + 0.39 * level) * column.x;
+  let ridge = reach * (0.009 + (0.055 + 0.20 * column.x) * level);
   let rim = 1.0 - smoothstep(0.79, 1.0, abs(x));
   let halo = max(0.0, 1.0 - y / max(0.002, height));
   let delta = (y - ridge) / (0.016 + 0.018 * level);
-  let band = exp(-delta * delta) * rim * (0.13 + 0.78 * level) * (0.45 + 0.55 * envelope);
-  let body = halo * halo * envelope * (0.10 + 0.54 * level);
+  let band = exp(-delta * delta) * rim * (0.13 + 0.78 * level)
+    * (0.45 + 0.55 * column.y) * column.z;
+  let body = clamp(halo * halo * column.y * (0.10 + 0.54 * level), 0.0, 1.0);
   return vec2f(1.0 - (1.0 - body) * (1.0 - band), band);
 }
 fn paint_color(x: f32, t: f32) -> vec4f {
@@ -31,6 +73,10 @@ fn paint_color(x: f32, t: f32) -> vec4f {
 }
 fn shade(uv: vec2f) -> vec4f {
   if uniforms.strength <= 0.0 || uniforms.level <= 0.0 { return vec4f(0.0); }
+  // Above the maximum reach, both the lobe field and halo are transparent.
+  if 1.0 - uv.y > (0.055 + 0.39 * uniforms.level) * uniforms.reach * 1.1 + 0.14 {
+    return vec4f(0.0);
+  }
   let size = max(nsh.size, vec2f(1.0));
   let t = select(nsh.time, uniforms.phase, uniforms.still > 0.5);
   let cell = uniforms.pixel_size;
@@ -40,10 +86,13 @@ fn shade(uv: vec2f) -> vec4f {
   let ij = floor((pt - offset) / cell);
   let center = offset + (ij + vec2f(0.5)) * cell;
   let p = vec2f(2.0 * center.x / size.x - 1.0, max(0.0, 1.0 - center.y / size.y));
-  let f = field(p, t, uniforms.level, uniforms.reach);
+  let shape = motion(t);
+  let column = profile(p.x, t, shape);
+  let f = field(p.x, p.y, column, uniforms.level, uniforms.reach);
   let v = min(1.0, pow(f.x, 0.65) * 1.15);
   let i = (u32(ij.y) & 3u) * 4u + (u32(ij.x) & 3u);
-  let threshold = (BAYER[i] + 0.5) / 16.0;
+  let grain = hash01(u32(ij.x) * 0x8da6b343u ^ u32(ij.y) * 0xd8163841u ^ u32(uniforms.seed));
+  let threshold = clamp((BAYER[i] + 0.5) / 16.0 + uniforms.variation * 0.27 * (grain - 0.5), 0.02, 0.98);
   let on = v >= threshold * 0.92 + 0.03;
   var side = max(1.0, cell - max(0.6, cell * 0.22));
   side = select(side * 0.42, min(cell * 0.99, side * (1.0 + f.y * 0.48)), on);
@@ -55,7 +104,7 @@ fn shade(uv: vec2f) -> vec4f {
   let ink = min(vec3f(5.0), floor(mix(c.rgb, vec3f(1.0), brighten) * 5.0 + threshold)) / 5.0;
   let pixel = select(0.0, edge * select(0.16, 0.96, on), v > 0.065);
   let smooth_pos = vec2f(2.0 * uv.x - 1.0, 1.0 - uv.y);
-  let soft = field(smooth_pos, t, uniforms.level, uniforms.reach);
+  let soft = field(smooth_pos.x, smooth_pos.y, profile(smooth_pos.x, t, shape), uniforms.level, uniforms.reach);
   let haze = min(0.22, soft.x * 0.19 + soft.y * 0.10) * select(0.50, 1.0, uniforms.dark > 0.5);
   let base = paint_color(smooth_pos.x, t);
   let a = pixel * c.a;

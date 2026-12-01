@@ -27,7 +27,7 @@ requested, instead of scanning every dot and line at every fragment.
 On NSH 0.7.2 (the tested host version), with a Rust toolchain installed:
 
 ```sh
-nsh add github:brookqin/nsh-thinking-orbs@0.4.0
+nsh add github:brookqin/nsh-thinking-orbs@0.4.1
 ```
 
 ```tsx
@@ -69,7 +69,7 @@ Use `v0.1.0` if you need the old TSX-only package.
 Use the Git dependency with your app's matching NSH version:
 
 ```toml
-nsh-thinking-orbs = { git = "https://github.com/brookqin/nsh-thinking-orbs", tag = "v0.4.0" }
+nsh-thinking-orbs = { git = "https://github.com/brookqin/nsh-thinking-orbs", tag = "v0.4.1" }
 ```
 
 ```rust
@@ -130,7 +130,11 @@ import { VoiceDither } from "nsh-thinking-orbs";
 The Rust builder is `voice_dither().level(Some(0.6))`. Set `pixelSize` in
 points, `reach` to scale the height, `strength` for opacity, and `leftColor`,
 `midColor`, `rightColor` for custom anchor colors (`left_color`, etc. in
-Rust). Zero level is transparent. `paused` freezes the clock, `phase` is a
+Rust). `variation` (0–1, default 0.85) controls irregularity in the moving
+peaks and in the fixed pixel pattern; use `0` for the v0.4.0 contour.
+Set `seed` (0–65535) and `phase` for reproducible frames. The random changes
+are interpolated over time; the pixel grid itself does not shake.
+Zero level is transparent. `paused` freezes the clock, `phase` is a
 fixed time in seconds, and `active={false}` hides the effect and stops its
 clock. Like the Orbs, it respects reduced motion and app backgrounding.
 
@@ -142,8 +146,9 @@ port or an implementation of Studio features. [Source reference](https://github.
 · [MIT notice](LICENSE-VOICE-GLOW).
 
 [AppKit preview](docs/voice-dither-macos.png). In the lab select **Voice
-Dither**, then **Play demo** or move **Voice level**. The demo uses only
-synthetic levels.
+Dither**, then **Play demo** or move **Voice level**. Toggle **Organic** and
+**Classic** at the same level to compare; **New pattern** changes the seed.
+The demo uses only synthetic levels, with irregular syllables and breaks.
 
 ## Verification
 

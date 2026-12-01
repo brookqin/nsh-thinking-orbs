@@ -33,6 +33,10 @@ pub struct VoiceDitherProps {
     pub renderer: Prop<Option<SharedString>>,
     /// False makes the view transparent and stops its clock.
     pub active: Prop<Option<bool>>,
+    /// Irregularity (0–1, default 0.85). Zero keeps a smooth, repeating contour.
+    pub variation: Prop<Option<f32>>,
+    /// Seed for the motion and grain (integer 0–65535, default 0).
+    pub seed: Prop<Option<f32>>,
     /// Freeze the clock without hiding the current level.
     pub paused: Prop<Option<bool>>,
     /// Optional fixed animation time in seconds.
@@ -65,6 +69,12 @@ impl VoiceDitherProps {
     }
     fn pixel_size(&self) -> f32 {
         bounded(self.pixel_size.get(), 2.8, 1.5, 12.)
+    }
+    fn variation(&self) -> f32 {
+        bounded(self.variation.get(), 0.85, 0., 1.)
+    }
+    fn seed(&self) -> u32 {
+        bounded(self.seed.get(), 0., 0., 65535.).floor() as u32
     }
     fn fixed(&self) -> Option<f32> {
         if reduce_motion() {
@@ -156,6 +166,8 @@ fn shader_view(props: VoiceDitherProps, program: Shader) -> impl IntoElement {
     let theme = props.clone();
     let fixed = props.clone();
     let seconds = props.clone();
+    let variety = props.clone();
+    let noise_seed = props.clone();
     let ink0 = props.clone();
     let ink1 = props.clone();
     let ink2 = props.clone();
@@ -173,6 +185,8 @@ fn shader_view(props: VoiceDitherProps, program: Shader) -> impl IntoElement {
         .uniform("phase", move || {
             super::scalar(seconds.fixed().unwrap_or(0.))
         })
+        .uniform("variation", move || super::scalar(variety.variation()))
+        .uniform("seed", move || super::scalar(noise_seed.seed() as f32))
         .uniform("dark", move || super::scalar(theme.dark() as u8 as f32))
         .uniform("left_ink", move || super::rgba(ink0.palette()[0]))
         .uniform("mid_ink", move || super::rgba(ink1.palette()[1]))
@@ -186,29 +200,107 @@ fn smooth(lo: f32, hi: f32, x: f32) -> f32 {
     let t = ((x - lo) / (hi - lo)).clamp(0., 1.);
     t * t * (3. - 2. * t)
 }
+fn hash01(mut n: u32) -> f32 {
+    n = (n ^ (n >> 16)).wrapping_mul(0x7feb352d);
+    n = (n ^ (n >> 15)).wrapping_mul(0x846ca68b);
+    ((n ^ (n >> 16)) >> 8) as f32 / 16777216.
+}
+fn track(time: f32, seed: u32, lane: u32) -> f32 {
+    let i = time.floor();
+    let f = time - i;
+    let salt = lane.wrapping_mul(0x9e3779b9) ^ seed.wrapping_mul(0x85ebca6b);
+    let k = (i as i32 + 2000000) as u32;
+    super::mix(
+        hash01(k ^ salt),
+        hash01((k + 1) ^ salt),
+        f * f * (3. - 2. * f),
+    )
+}
+fn peak(x: f32, center: f32, width: f32) -> f32 {
+    let d = (x - center) / width;
+    (-0.5 * d * d).exp()
+}
 #[derive(Clone, Copy)]
 struct Field {
     level: f32,
     reach: f32,
     t: f32,
+    variation: f32,
+    seed: u32,
+}
+#[derive(Clone, Copy, Default)]
+struct Shape {
+    centers: [f32; 3],
+    gains: [f32; 3],
+    width: f32,
 }
 impl Field {
-    /// Match the shader's coverage field without rasterizing its soft halo.
-    fn sample(self, x: f32, y: f32) -> (f32, f32) {
+    fn motion(self) -> Shape {
+        if self.variation <= 0. {
+            return Shape::default();
+        }
+        let n = |rate, lane| track(self.t * rate, self.seed, lane);
+        Shape {
+            centers: [
+                -0.68 + 1.36 * n(0.78, 1),
+                -0.74 + 0.53 * n(0.91, 2),
+                0.21 + 0.53 * n(0.68, 3),
+            ],
+            width: 0.20 + 0.25 * n(0.59, 4),
+            gains: [
+                0.48 + 0.66 * n(1.21, 5),
+                0.12 + 0.75 * n(1.46, 6),
+                0.12 + 0.75 * n(1.17, 7),
+            ],
+        }
+    }
+    fn profile(self, x: f32, shape: Shape) -> [f32; 3] {
+        use super::mix;
         let u = x - 0.085 * (self.t * 0.82).sin();
         let env = (-3.2 * u * u).exp();
         let ripple =
             0.84 + 0.10 * (6. * x - self.t * 2.4).sin() + 0.06 * (13. * x + self.t * 1.8).sin();
-        let height = self.reach * (0.055 + 0.39 * self.level) * env * ripple;
-        let ridge = self.reach * (0.009 + (0.055 + 0.20 * env * ripple) * self.level);
+        if self.variation <= 0. {
+            return [env * ripple, env, 1.];
+        }
+        let a = peak(x, shape.centers[0], shape.width) * shape.gains[0];
+        let b = peak(x, shape.centers[1], 0.17) * shape.gains[1];
+        let c = peak(x, shape.centers[2], 0.19) * shape.gains[2];
+        let accents = a.max(b).max(c) + 0.16 * (a + b + c).min(1.);
+        let crest = mix(
+            env * ripple,
+            (0.08 * env + accents).min(1.1),
+            self.variation,
+        );
+        [
+            crest,
+            mix(env, (env * 0.4).max(crest), self.variation),
+            mix(1., (0.32 + 0.86 * accents).clamp(0.32, 1.), self.variation),
+        ]
+    }
+    /// Match the shader's coverage field without rasterizing its soft halo.
+    fn sample(self, x: f32, y: f32, [crest, env, density]: [f32; 3]) -> (f32, f32) {
+        let height = self.reach * (0.055 + 0.39 * self.level) * crest;
+        let ridge = self.reach * (0.009 + (0.055 + 0.20 * crest) * self.level);
         let halo = (1. - y / height.max(0.002)).max(0.);
         let delta = (y - ridge) / (0.016 + 0.018 * self.level);
         let band = (-delta * delta).exp()
             * (1. - smooth(0.79, 1., x.abs()))
             * (0.13 + 0.78 * self.level)
-            * (0.45 + 0.55 * env);
-        let body = halo * halo * env * (0.10 + 0.54 * self.level);
+            * (0.45 + 0.55 * env)
+            * density;
+        let body = (halo * halo * env * (0.10 + 0.54 * self.level)).clamp(0., 1.);
         (1. - (1. - body) * (1. - band), band)
+    }
+
+    fn threshold(self, col: usize, row: usize) -> f32 {
+        let grain = hash01(
+            (col as u32).wrapping_mul(0x8da6b343)
+                ^ (row as u32).wrapping_mul(0xd8163841)
+                ^ self.seed,
+        );
+        ((BAYER[(row & 3) * 4 + (col & 3)] + 0.5) / 16. + self.variation * 0.27 * (grain - 0.5))
+            .clamp(0.02, 0.98)
     }
 }
 
@@ -245,22 +337,24 @@ fn paint(
     let (x0, y0) = ((w - cols as f32 * cell) * 0.5, h - rows as f32 * cell);
     let base = (cell - (cell * 0.22).max(0.6)).max(1.);
     let mut batches = BTreeMap::<[u8; 4], Vec<PathOp>>::new();
+    let shape = field.motion();
     for col in 0..cols {
         let x = x0 + (col as f32 + 0.5) * cell;
         let u = 2. * x / w - 1.;
         let c = palette_color(palette, u, field.t);
+        let profile = field.profile(u, shape);
         for row in (0..rows).rev() {
             let y = y0 + (row as f32 + 0.5) * cell;
             let uy = (1. - y / h).max(0.);
-            if uy > (0.055 + 0.39 * field.level) * field.reach + 0.13 {
+            if uy > (0.055 + 0.39 * field.level) * field.reach * profile[0].max(1.) + 0.13 {
                 break;
             }
-            let (raw, band) = field.sample(u, uy);
+            let (raw, band) = field.sample(u, uy, profile);
             let v = (raw.max(0.).powf(0.65) * 1.15).min(1.);
             if v <= 0.065 {
                 continue;
             }
-            let threshold = (BAYER[(row & 3) * 4 + (col & 3)] + 0.5) / 16.;
+            let threshold = field.threshold(col, row);
             let on = v >= threshold * 0.92 + 0.03;
             let side = if on {
                 (base * (1. + band * 0.48)).min(cell * 0.99)
@@ -330,6 +424,8 @@ fn canvas_view(props: VoiceDitherProps) -> impl IntoElement {
             Field {
                 level: props.level(),
                 reach: props.reach(),
+                variation: props.variation(),
+                seed: props.seed(),
                 t: props.fixed().unwrap_or_else(|| t.get()),
             },
             props.pixel_size(),
@@ -346,6 +442,54 @@ fn canvas_view(props: VoiceDitherProps) -> impl IntoElement {
 mod tests {
     use super::*;
     #[test]
+    fn shape_varies_in_space_without_randomizing_cells_each_frame() {
+        let base = Field {
+            level: 0.82,
+            reach: 1.,
+            t: 0.,
+            variation: 0.85,
+            seed: 17,
+        };
+        let crest = |field: Field| {
+            let shape = field.motion();
+            (0..=100)
+                .map(|i| i as f32 / 50. - 1.)
+                .max_by(|&a, &b| field.profile(a, shape)[0].total_cmp(&field.profile(b, shape)[0]))
+                .unwrap()
+        };
+        let positions: Vec<_> = (0..32)
+            .map(|i| {
+                crest(Field {
+                    t: i as f32 * 0.4,
+                    ..base
+                })
+            })
+            .collect();
+        let lo = positions.iter().fold(f32::INFINITY, |a, &b| a.min(b));
+        let hi = positions.iter().fold(f32::NEG_INFINITY, |a, &b| a.max(b));
+        assert!(hi - lo > 0.75, "{lo} to {hi}");
+        let other = Field { seed: 18, ..base };
+        assert_ne!(base.motion().centers, other.motion().centers);
+        assert_eq!(
+            base.threshold(5, 2),
+            Field { t: 897., ..base }.threshold(5, 2)
+        );
+        assert!((track(0.999, 17, 1) - track(1.001, 17, 1)).abs() < 0.001);
+        let classic = Field {
+            variation: 0.,
+            ..base
+        };
+        assert_eq!(
+            classic.threshold(5, 2),
+            Field {
+                seed: 18,
+                ..classic
+            }
+            .threshold(5, 2)
+        );
+    }
+
+    #[test]
     fn shader_compiles_and_fallback_respects_zero() {
         assert!(program().is_some());
         let s = size(px(350.), px(100.));
@@ -353,6 +497,8 @@ mod tests {
             level: 0.,
             reach: 1.,
             t: 0.5,
+            variation: 0.85,
+            seed: 0,
         };
         let color = [Rgba {
             r: 0.2,

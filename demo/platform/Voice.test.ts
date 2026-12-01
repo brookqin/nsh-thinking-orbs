@@ -8,6 +8,14 @@ test("Voice Dither renders and leaves the caller's input interactive", async () 
   await app.press("High level");
   await app.wait(150);
   expect((await app.screenshot("/tmp/nsh-voice-dither-shader.png")).length).toBeGreaterThan(1000);
+  await app.press("Classic");
+  expect(app.texts()).toContain("Classic · regular contour");
+  await app.wait(150);
+  expect((await app.screenshot("/tmp/nsh-voice-dither-classic.png")).length).toBeGreaterThan(1000);
+  await app.press("New pattern");
+  expect(app.texts()).toContain("Organic · seed 1");
+  await app.wait(150);
+  expect((await app.screenshot("/tmp/nsh-voice-dither-seed1.png")).length).toBeGreaterThan(1000);
   await app.type("id:dark-composer", "test");
   await app.press("Send dark message");
   expect(app.texts()).toContain("Sent locally: test");
@@ -23,7 +31,7 @@ test("Voice Dither renders and leaves the caller's input interactive", async () 
   expect((await app.screenshot("/tmp/nsh-voice-dither-shader-silence.png")).length).toBeGreaterThan(1000);
   await app.press("Play demo");
   const levels = new Set<string>();
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 12; i++) {
     await app.wait(160);
     const label = app.texts().find(text => /^Voice level \d+%$/.test(text));
     if (label) levels.add(label);

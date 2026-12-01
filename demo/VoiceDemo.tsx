@@ -3,12 +3,44 @@ import { Input, Slider } from "nsh/base";
 import { VoiceDither } from "nsh-thinking-orbs";
 
 type Renderer = "auto" | "canvas";
+
+// Synthetic speech: independently timed syllables and pauses, not a sine loop.
+function sampleSpeech(random: () => number) {
+  let start = 0;
+  let end = 0;
+  let peak = 0;
+  let attack = 0;
+  let remaining = 0;
+  let lastTime = 0;
+  return (now: number) => {
+    // A suspended demo must not replay missed syllables on resume.
+    if (now - lastTime > 1) end = now;
+    lastTime = now;
+    while (now >= end) {
+      start = end;
+      if (remaining === 0) {
+        end += 0.12 + 0.32 * random();
+        remaining = 3 + Math.floor(random() * 5);
+        peak = 0;
+      } else {
+        end += 0.11 + 0.21 * random();
+        peak = 0.27 + 0.70 * random();
+        attack = 0.18 + 0.27 * random();
+        remaining--;
+      }
+    }
+    if (!peak) return 0;
+    const x = (now - start) / (end - start);
+    const smooth = (u: number) => u * u * (3 - 2 * u);
+    return peak * smooth(x < attack ? x / attack : (1 - x) / (1 - attack));
+  };
+}
 function Button(props: { label: string; onPress: () => void }) {
   return <View role="button" accessibilityLabel={props.label} onPress={props.onPress} class="rounded-lg bg-secondary px-3 py-2">
     <Text class="text-secondary-foreground">{props.label}</Text>
   </View>;
 }
-function Composer(props: { dark: boolean; level: number; renderer: Renderer; playing: boolean; show: boolean }) {
+function Composer(props: { dark: boolean; level: number; renderer: Renderer; playing: boolean; show: boolean; variation: number; seed: number }) {
   const message = signal("");
   const sent = signal("");
   return <View class="gap-2">
@@ -18,7 +50,7 @@ function Composer(props: { dark: boolean; level: number; renderer: Renderer; pla
       : "relative overflow-hidden rounded-2xl border border-[#d9dfe8] bg-[#f8fafc] p-3"}
       style={{ height: 112, width: "100%", maxWidth: 450 }}>
       <VoiceDither level={props.level} renderer={props.renderer} darkSurface={props.dark}
-        active={props.show} phase={props.playing ? undefined : 0.4}
+        active={props.show} variation={props.variation} seed={props.seed} phase={props.playing ? undefined : 0.4}
         overlayStyle={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
       <Input testID={props.dark ? "dark-composer" : "light-composer"} value={message()}
         onChange={({ value }) => message.set(value)} placeholder="Try typing over the effect…"
@@ -41,15 +73,13 @@ export function VoiceDemo() {
   const live = signal(false);
   const on = signal(true);
   const renderer = signal<Renderer>("auto");
+  const organic = signal(true);
+  const seed = signal(0);
   effect(() => {
     if (!live()) return;
     const started = Date.now();
-    const timer = setInterval(() => {
-      const t = (Date.now() - started) * 0.001;
-      const syllable = (0.5 + 0.5 * Math.sin(t * 8 + 0.72 * Math.sin(t * 3.2))) ** 1.35;
-      const phrase = 0.54 + 0.46 * Math.sin(t * 1.85) ** 2;
-      level.set(0.10 + 0.82 * syllable * phrase);
-    }, 40);
+    const meter = sampleSpeech(Math.random);
+    const timer = setInterval(() => level.set(meter((Date.now() - started) * 0.001)), 40);
     return () => clearInterval(timer);
   });
   function manual(value: number) { live.set(false); level.set(value); }
@@ -66,6 +96,12 @@ export function VoiceDemo() {
       <Button label="Silence" onPress={() => manual(0)} />
       <Button label={on() ? "Hide effect" : "Show effect"} onPress={() => on.set(!on())} />
     </View>
+    <View class="flex-row flex-wrap gap-2">
+      <Button label="Organic" onPress={() => organic.set(true)} />
+      <Button label="Classic" onPress={() => organic.set(false)} />
+      <Button label="New pattern" onPress={() => { organic.set(true); seed.set((seed() + 1) % 65536); }} />
+      <Text class="self-center text-muted-foreground">{organic() ? `Organic · seed ${seed()}` : "Classic · regular contour"}</Text>
+    </View>
     <View class="gap-1" style={{ width: "100%", maxWidth: 450 }}>
       <Text class="text-muted-foreground">{`Voice level ${Math.round(level() * 100)}%`}</Text>
       <Slider accessibilityLabel="Voice level" value={level()} min={0} max={1} step={0.01}
@@ -73,7 +109,7 @@ export function VoiceDemo() {
         rangeClass="rounded-full bg-[#347cce]" thumbClass="size-4 rounded-full bg-[#347cce]"
         onChange={({ value }) => { if (typeof value === "number") manual(value); }} />
     </View>
-    <Composer dark level={level()} renderer={renderer()} playing={live()} show={on()} />
-    <Composer dark={false} level={level()} renderer={renderer()} playing={live()} show={on()} />
+    <Composer dark level={level()} renderer={renderer()} playing={live()} show={on()} variation={organic() ? 0.85 : 0} seed={seed()} />
+    <Composer dark={false} level={level()} renderer={renderer()} playing={live()} show={on()} variation={organic() ? 0.85 : 0} seed={seed()} />
   </View>;
 }
