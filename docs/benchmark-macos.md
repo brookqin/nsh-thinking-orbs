@@ -1,4 +1,4 @@
-# Searching orb: AppKit comparison
+# v0.1.0 (TSX): Searching orb AppKit comparison
 
 One engineering pass, December 1, 2026. Apple M4 Mac mini, 24 GB, macOS 27.2.1,
 60 Hz display, NSH 0.7.2 development host. Fixed scenes at 720 × 800 pt,

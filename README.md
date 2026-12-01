@@ -78,6 +78,16 @@ Use `frame(variant, detail, seconds)` and `Palette::dot_color` to consume the
 z-sorted geometry in a different renderer. Coordinates use the reference
 20 pt or 64 pt square, available via `detail.edge()`.
 
+## Visual comparison
+
+[Searching on light and dark](docs/reference-searching.png) ·
+[Breathing on light and dark](docs/reference-breathing.png)
+
+These AppKit screenshots compare the new WGSL program on the left against
+the original project's golden draw lists rendered to a Canvas on the right.
+Both sides use the same phase. The golden test below separately verifies
+the Rust Canvas geometry against those lists.
+
 ## Verification
 
 ```sh
