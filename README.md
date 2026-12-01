@@ -27,7 +27,7 @@ requested, instead of scanning every dot and line at every fragment.
 On NSH 0.7.2 (the tested host version), with a Rust toolchain installed:
 
 ```sh
-nsh add github:brookqin/nsh-thinking-orbs@0.5.0
+nsh add github:brookqin/nsh-thinking-orbs@0.5.1
 ```
 
 ```tsx
@@ -69,7 +69,7 @@ Use `v0.1.0` if you need the old TSX-only package.
 Use the Git dependency with your app's matching NSH version:
 
 ```toml
-nsh-thinking-orbs = { git = "https://github.com/brookqin/nsh-thinking-orbs", tag = "v0.5.0" }
+nsh-thinking-orbs = { git = "https://github.com/brookqin/nsh-thinking-orbs", tag = "v0.5.1" }
 ```
 
 ```rust
@@ -184,14 +184,16 @@ Rust: `voice_ring().size(Some(240.0)).state(Some("speaking".into())).level(Some(
   to fit its shortest side. Supports `darkSurface`, `glow`, `strength`,
   `speed`, `phase`, `paused`, `active`, `ringStyle`, and `label`.
 - A single WGSL pass is preferred; `renderer="canvas"` forces the Rust
-  Canvas fallback. The fallback uses conic strokes for Spectrum and
-  depth-sorted shaded strokes for Mono. This is an adaptation, not a
+  Canvas fallback. The fallback uses batched linear-gradient sectors for
+  Spectrum and depth-sorted shaded strokes for Mono. This is an adaptation, not a
   pixel-exact port; it does not sample or refract the underlying app.
 
 Open **Voice Ring → Play demo** for synthetic speech, or switch to
 **Processing** to see autonomous motion. [AppKit preview](docs/voice-ring-macos.png)
 · [Upstream geometry reference](https://github.com/Jakubantalik/Libraries.dev/tree/4eb9191ded60c1384ee100ae4c5ecf3c92fcba58/packages/voice-ring/src/engine)
 · [MIT notice](LICENSE-VOICE-RING).
+See the [Voice Ring performance notes](docs/voice-ring-benchmark-macos.md)
+for the AppKit optimization and how to reproduce the measurements.
 
 ## Verification
 

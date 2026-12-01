@@ -251,38 +251,103 @@ struct Frame {
     strength: f32,
 }
 
-fn curve(a: f32, k: usize, f: Frame) -> [f32; 2] {
-    let kf = k as f32;
-    let sign = if k % 2 == 0 { 1. } else { -1. };
-    let (tip, dir, r) = if f.mono {
-        (
-            (0.16 + 1.02 * f.level) * (1. + 0.19 * (0.43 * f.t + kf * 2.399).sin()),
-            kf * 1.74 + sign * 0.48 * f.t + 0.22 * (0.5 * f.t + kf).sin(),
-            0.49 * (1. - 0.034 * kf),
-        )
-    } else {
-        (
-            (0.23 + 0.075 * kf + 0.065 * (0.44 * f.t + kf * 1.3).sin()) * (0.85 + 0.35 * f.level),
-            kf * 2.399 + sign * (0.14 + 0.014 * kf) * f.t,
-            0.56 * (1. + 0.016 * (kf - 2.5)),
-        )
-    };
-    let along = (a - dir).cos();
-    let e = tip.tan() * along;
-    let mut shape = 1.
-        + (0.018 + 0.125 * f.level) * (2. * a - 0.55 * f.t).cos()
-        + (0.013 + 0.09 * f.level) * (3. * a + 0.83 * f.t).sin()
-        + (0.004 + 0.03 * f.level) * (5. * a - 1.14 * f.t).cos();
-    if f.mono {
-        shape += 0.08 * f.level * (3. * a + dir - 0.58 * f.t).sin();
+const SAMPLES: usize = 96;
+struct Lane {
+    tilt_sin: f32,
+    tilt_cos: f32,
+    yaw: [f32; 2],
+    extra: [f32; 2],
+    radius: f32,
+}
+#[derive(Clone, Copy)]
+struct Ray {
+    xy: [f32; 2],
+    base_shape: f32,
+    extra: [f32; 2],
+    lean: f32,
+}
+impl Lane {
+    // Parameters that depend only on time and lane, not the sampled angle.
+    fn new(k: usize, f: Frame) -> Self {
+        let kf = k as f32;
+        let sign = if k % 2 == 0 { 1. } else { -1. };
+        let (tip, dir, base) = if f.mono {
+            (
+                (0.16 + 1.02 * f.level) * (1. + 0.19 * (0.43 * f.t + kf * 2.399).sin()),
+                kf * 1.74 + sign * 0.48 * f.t + 0.22 * (0.5 * f.t + kf).sin(),
+                0.49 * (1. - 0.034 * kf),
+            )
+        } else {
+            (
+                (0.23 + 0.075 * kf + 0.065 * (0.44 * f.t + kf * 1.3).sin())
+                    * (0.85 + 0.35 * f.level),
+                kf * 2.399 + sign * (0.14 + 0.014 * kf) * f.t,
+                0.56 * (1. + 0.016 * (kf - 2.5)),
+            )
+        };
+        let (tilt_sin, tilt_cos) = tip.sin_cos();
+        let (sn, cs) = dir.sin_cos();
+        Self {
+            tilt_sin,
+            tilt_cos,
+            yaw: [cs, sn],
+            extra: if f.mono {
+                [0.08 * f.level * cs, 0.08 * f.level * sn]
+            } else {
+                [0.; 2]
+            },
+            radius: base * (1. + if f.mono { 0.10 } else { 0.18 } * f.level) * (1. - 0.06 * f.proc),
+        }
     }
-    let radius =
-        r * (1. + if f.mono { 0.10 } else { 0.18 } * f.level) * (1. - 0.06 * f.proc) * shape
-            / (1. + e * e).sqrt();
-    [
-        radius * (1. + 0.08 * f.level * f.dir * a.cos()),
-        tip.sin() * along,
-    ]
+    fn project(&self, ray: Ray) -> [f32; 2] {
+        let along = dot(self.yaw, ray.xy);
+        let z = self.tilt_sin * along;
+        let shape = ray.base_shape + dot(self.extra, ray.extra);
+        let r = self.radius * shape * ray.lean * self.tilt_cos
+            / (self.tilt_cos * self.tilt_cos + z * z).sqrt();
+        [r, z]
+    }
+}
+fn dot(a: [f32; 2], b: [f32; 2]) -> f32 {
+    a[0] * b[0] + a[1] * b[1]
+}
+
+impl Ray {
+    fn new(a: f32, f: Frame, xy: [f32; 2]) -> Self {
+        let base_shape = 1.
+            + (0.018 + 0.125 * f.level) * (2. * a - 0.55 * f.t).cos()
+            + (0.013 + 0.09 * f.level) * (3. * a + 0.83 * f.t).sin()
+            + (0.004 + 0.03 * f.level) * (5. * a - 1.14 * f.t).cos();
+        let (s, c) = if f.mono {
+            (3. * a - 0.58 * f.t).sin_cos()
+        } else {
+            (0., 0.)
+        };
+        Self {
+            xy,
+            base_shape,
+            extra: [s, c],
+            lean: 1. + 0.08 * f.level * f.dir * xy[0],
+        }
+    }
+}
+fn angle(i: usize) -> f32 {
+    i as f32 * TAU / SAMPLES as f32
+}
+fn rays(f: Frame) -> [Ray; SAMPLES] {
+    static UNIT: OnceLock<[[f32; 2]; SAMPLES]> = OnceLock::new();
+    let unit = UNIT.get_or_init(|| {
+        std::array::from_fn(|i| {
+            let (s, c) = angle(i).sin_cos();
+            [c, s]
+        })
+    });
+    std::array::from_fn(|i| Ray::new(angle(i), f, unit[i]))
+}
+#[cfg(test)]
+fn curve(a: f32, k: usize, f: Frame) -> [f32; 2] {
+    let (s, c) = a.sin_cos();
+    Lane::new(k, f).project(Ray::new(a, f, [c, s]))
 }
 const STOPS: [(f32, [f32; 3]); 6] = [
     (0., [1., 0.59, 0.35]),
@@ -339,14 +404,13 @@ fn highlight(a: f32, f: Frame) -> f32 {
         f.proc,
     )
 }
-fn ring_path(f: Frame, k: usize, cx: f32, cy: f32, half: f32) -> Path {
-    let mut path = Vec::with_capacity(97);
-    for i in 0..96 {
-        let a = i as f32 * TAU / 96.;
-        let (sn, cs) = a.sin_cos();
-        let r = curve(a, k, f)[0] * half;
-        let x = Num::Const(cx + r * cs);
-        let y = Num::Const(cy + r * sn);
+fn screen_point(ray: Ray, rz: [f32; 2], cx: f32, cy: f32, half: f32) -> [f32; 2] {
+    [cx + rz[0] * half * ray.xy[0], cy + rz[0] * half * ray.xy[1]]
+}
+fn closed_path(points: &[[f32; 2]; SAMPLES]) -> Path {
+    let mut path = Vec::with_capacity(SAMPLES + 1);
+    for (i, &[x, y]) in points.iter().enumerate() {
+        let (x, y) = (Num::Const(x), Num::Const(y));
         path.push(if i == 0 {
             PathOp::MoveTo(x, y)
         } else {
@@ -365,52 +429,93 @@ fn paint(s: Size<Points>, f: Frame) -> Painter {
     let cx = s.width.0 * 0.5 + half * (0.05 + 0.21 * f.level) * f.dir;
     let cy = s.height.0 * 0.5;
     let mut p = Painter::new();
+    let rays = rays(f);
+    let frame_points = |lane: &Lane| rays.map(|r| screen_point(r, lane.project(r), cx, cy, half));
     if !f.mono {
-        let paths: Vec<_> = (0..6).map(|k| ring_path(f, k, cx, cy, half)).collect();
-        // A few blended conic strokes on the same paths; no offscreen buffer.
-        let passes = [
-            (0.085, 0.028 * f.glow, false),
-            (0.039, 0.12 * f.glow, false),
-            (
-                0.009 + 0.003 * f.level,
-                0.71 + 0.15 * f.level + 0.09 * f.proc,
-                true,
-            ),
-        ];
-        for (width, opacity, core) in passes {
-            if opacity <= 0. {
-                continue;
+        // AppKit emulates each conic stroke with hundreds of clipped wedges.
+        // Batch all lanes in each short angular sector, and use the native
+        // linear gradient between neighboring spectrum values instead.
+        const SECTORS: usize = 16;
+        const STEPS: usize = SAMPLES / SECTORS;
+        let points: [[[f32; 2]; SAMPLES]; 6] =
+            std::array::from_fn(|k| frame_points(&Lane::new(k, f)));
+        let paths: [Path; SECTORS] = std::array::from_fn(|sector| {
+            let mut ops = Vec::with_capacity(6 * (STEPS + 1));
+            for lane in &points {
+                for j in 0..=STEPS {
+                    let [x, y] = lane[(sector * STEPS + j) % SAMPLES];
+                    let (x, y) = (Num::Const(x), Num::Const(y));
+                    ops.push(if j == 0 {
+                        PathOp::MoveTo(x, y)
+                    } else {
+                        PathOp::LineTo(x, y)
+                    });
+                }
             }
-            let mut g = CanvasGradient::conic(crate::Radians(0.), point(px(cx), px(cy)));
-            for i in 0..=48 {
-                let u = i as f32 / 48.;
-                let a = u * TAU;
-                let wh = if core {
-                    (0.36 + 0.40 * highlight(a, f)) * if f.dark { 1. } else { 0.55 }
-                } else {
-                    0.
-                };
-                g = g.add_color_stop(Percentage(u), ink(a, f, wh, opacity, 0.5));
+            ops.into()
+        });
+        // Paint a soft halo with small, overlapping native radial fills.
+        // It costs 24 draws, and unlike wide clipped strokes it has no
+        // hard outer silhouettes or angular seams.
+        if f.glow > 0. {
+            let radius = (edge * 0.11).max(2.);
+            for i in (0..SAMPLES).step_by(4) {
+                let [x, y] = points[2][i];
+                let center = point(px(x), px(y));
+                let a = angle(i);
+                let opacity =
+                    f.glow * (0.17 + 0.11 * highlight(a, f)) * if f.dark { 1. } else { 0.60 };
+                let g = CanvasGradient::radial(center, px(0.), center, px(radius))
+                    .add_color_stop(Percentage(0.), ink(a, f, 0., opacity, 0.5))
+                    .add_color_stop(Percentage(0.50), ink(a, f, 0., opacity * 0.37, 0.5))
+                    .add_color_stop(Percentage(1.), ink(a, f, 0., 0., 0.5));
+                p = p.fill_style(g).fill_rect(
+                    px(x - radius),
+                    px(y - radius),
+                    px(2. * radius),
+                    px(2. * radius),
+                );
             }
-            p = p.stroke_style(g).line_width(px((edge * width).max(0.65)));
-            for path in &paths {
-                p = p.stroke_path(path);
-            }
+        }
+        let opacity = 0.86 + 0.08 * f.level + 0.04 * f.proc;
+        let stop = |a| {
+            let whiten = (0.36 + 0.40 * highlight(a, f)) * if f.dark { 1. } else { 0.55 };
+            ink(a, f, whiten, opacity, 0.5)
+        };
+        p = p.line_width(px((edge * (0.009 + 0.003 * f.level)).max(0.65)));
+        for (sector, path) in paths.iter().enumerate() {
+            let start = sector * STEPS;
+            let end = start + STEPS;
+            let [x, y] = points[2][start];
+            let [u, v] = points[2][end % SAMPLES];
+            let gradient = CanvasGradient::linear(point(px(x), px(y)), point(px(u), px(v)))
+                .add_color_stop(Percentage(0.), stop(angle(start)))
+                .add_color_stop(Percentage(1.), stop(angle(end)));
+            p = p.stroke_style(gradient).stroke_path(path);
         }
         return p;
     }
     // Short depth runs preserve the order at crossings. A continuous gradient
     // within each run, with endpoints shared between runs, avoids hard seams.
     let mut runs = Vec::with_capacity(48);
+    let mut back_paths = Vec::with_capacity(2);
     for k in 0..2 {
+        let lane = Lane::new(k, f);
+        let values = rays.map(|r| lane.project(r));
+        let vertices: [[f32; 2]; SAMPLES] =
+            std::array::from_fn(|i| screen_point(rays[i], values[i], cx, cy, half));
+        if f.glow > 0. {
+            back_paths.push(closed_path(&vertices));
+        }
         for i in 0..24 {
             let mut pts = Vec::with_capacity(5);
             let mut ends = [(point(px(0.), px(0.)), 0., 0.); 2];
             for j in 0..=4 {
-                let a = (i as f32 + j as f32 * 0.25) * TAU / 24.;
-                let [r, z] = curve(a, k, f);
-                let (sn, cs) = a.sin_cos();
-                let (x, y) = (cx + r * half * cs, cy + r * half * sn);
+                let sample = i * 4 + j;
+                let ix = sample % SAMPLES;
+                let a = angle(sample);
+                let z = values[ix][1];
+                let [x, y] = vertices[ix];
                 if j == 0 || j == 4 {
                     ends[j / 4] = (point(px(x), px(y)), a, 0.5 + 0.5 * z);
                 }
@@ -420,7 +525,7 @@ fn paint(s: Size<Points>, f: Frame) -> Painter {
                     PathOp::LineTo(Num::Const(x), Num::Const(y))
                 });
             }
-            let z = 0.5 + 0.5 * curve((i as f32 + 0.5) * TAU / 24., k, f)[1];
+            let z = 0.5 + 0.5 * values[i * 4 + 2][1];
             runs.push((z, ends, Path::from(pts)));
         }
     }
@@ -433,8 +538,8 @@ fn paint(s: Size<Points>, f: Frame) -> Painter {
             0.09 * f.glow,
             0.5,
         ));
-        for k in 0..2 {
-            p = p.stroke_path(&ring_path(f, k, cx, cy, half));
+        for path in &back_paths {
+            p = p.stroke_path(path);
         }
     }
     p = p.line_cap(LineCap::Butt);
@@ -522,7 +627,23 @@ mod tests {
                     assert!(r > 0.1 && r < 0.95 && z.abs() < 1.);
                 }
             }
-            assert!(!paint(size(px(240.), px(195.)), f).finish().ops.is_empty());
+            let drawing = paint(size(px(240.), px(195.)), f).finish();
+            use nsh_core::canvas::{CanvasOp, GradientShape, Paint};
+            assert!(!drawing.ops.is_empty());
+            assert!(
+                drawing
+                    .ops
+                    .iter()
+                    .all(|op| !matches!(op, CanvasOp::StrokeStyle(Paint::Gradient(g))
+                    if matches!(g.shape,GradientShape::Conic{..})))
+            );
+            assert!(
+                drawing
+                    .ops
+                    .iter()
+                    .any(|op| matches!(op,CanvasOp::StrokeStyle(Paint::Gradient(g))
+                    if matches!(g.shape,GradientShape::Linear{..})))
+            );
         }
     }
 }
