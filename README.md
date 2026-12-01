@@ -61,7 +61,7 @@ and idle from active samples. Record frame p95, missed frames, CPU and GPU where
 the host exposes them; do not compare an active renderer with a paused one or
 with a fallback. NSH's FPS diagnostics are platform-dependent. On a real device,
 measure repeated runs for each backend of interest; there is no speed claim
-without a matched measurement.
+without a matched measurement. See the [first measured AppKit comparison](docs/benchmark-macos.md).
 
 Run deterministic CPU geometry tests from the repo root with recent Node:
 `node --test tests/geometry.test.ts`.
