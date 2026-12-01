@@ -27,7 +27,7 @@ requested, instead of scanning every dot and line at every fragment.
 On NSH 0.7.2 (the tested host version), with a Rust toolchain installed:
 
 ```sh
-nsh add github:brookqin/nsh-thinking-orbs@0.4.1
+nsh add github:brookqin/nsh-thinking-orbs@0.4.2
 ```
 
 ```tsx
@@ -69,7 +69,7 @@ Use `v0.1.0` if you need the old TSX-only package.
 Use the Git dependency with your app's matching NSH version:
 
 ```toml
-nsh-thinking-orbs = { git = "https://github.com/brookqin/nsh-thinking-orbs", tag = "v0.4.1" }
+nsh-thinking-orbs = { git = "https://github.com/brookqin/nsh-thinking-orbs", tag = "v0.4.2" }
 ```
 
 ```rust
@@ -134,13 +134,19 @@ Rust). `variation` (0–1, default 0.85) controls irregularity in the moving
 peaks and in the fixed pixel pattern; use `0` for the v0.4.0 contour.
 Set `seed` (0–65535) and `phase` for reproducible frames. The random changes
 are interpolated over time; the pixel grid itself does not shake.
-Zero level is transparent. `paused` freezes the clock, `phase` is a
+`glow` (0–1, default 0.72) controls the halo behind the crisp grid in both
+renderers. The meter follows the target amplitude with `attackMs` / `releaseMs`
+(default 65 / 180, exponential time constants); set either to zero if your
+audio pipeline already smooths that direction. Zero target level fades to
+transparent and stops the idle redraw. `paused` freezes the pattern, not the
+meter response, and `phase` is a
 fixed time in seconds, and `active={false}` hides the effect and stops its
 clock. Like the Orbs, it respects reduced motion and app backgrounding.
 
 WGSL renders the colored 4×4 Bayer grid, lifted band and soft halo in one
 layer. `renderer="canvas"` forces the bounded, batched Rust fallback; it
-keeps the pixel field without the soft halo. This is an adaptation of
+composes a low-count gradient halo under the dither rather than rasterizing
+a second image. This is an adaptation of
 [Voice Glow's free Dither look](https://libraries.dev/voice), not a pixel-exact
 port or an implementation of Studio features. [Source reference](https://github.com/Jakubantalik/Libraries.dev/blob/4eb9191ded60c1384ee100ae4c5ecf3c92fcba58/packages/voice-glow/src/pixel.ts)
 · [MIT notice](LICENSE-VOICE-GLOW).
@@ -148,7 +154,8 @@ port or an implementation of Studio features. [Source reference](https://github.
 [AppKit preview](docs/voice-dither-macos.png). In the lab select **Voice
 Dither**, then **Play demo** or move **Voice level**. Toggle **Organic** and
 **Classic** at the same level to compare; **New pattern** changes the seed.
-The demo uses only synthetic levels, with irregular syllables and breaks.
+Switch **Halo on / off** to see what the halo adds, or use **Silence** to
+watch the tail decay. The demo uses only synthetic levels.
 
 ## Verification
 

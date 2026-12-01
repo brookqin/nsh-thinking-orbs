@@ -40,7 +40,7 @@ function Button(props: { label: string; onPress: () => void }) {
     <Text class="text-secondary-foreground">{props.label}</Text>
   </View>;
 }
-function Composer(props: { dark: boolean; level: number; renderer: Renderer; playing: boolean; show: boolean; variation: number; seed: number }) {
+function Composer(props: { dark: boolean; level: number; renderer: Renderer; playing: boolean; show: boolean; variation: number; seed: number; glow: number }) {
   const message = signal("");
   const sent = signal("");
   return <View class="gap-2">
@@ -50,7 +50,7 @@ function Composer(props: { dark: boolean; level: number; renderer: Renderer; pla
       : "relative overflow-hidden rounded-2xl border border-[#d9dfe8] bg-[#f8fafc] p-3"}
       style={{ height: 112, width: "100%", maxWidth: 450 }}>
       <VoiceDither level={props.level} renderer={props.renderer} darkSurface={props.dark}
-        active={props.show} variation={props.variation} seed={props.seed} phase={props.playing ? undefined : 0.4}
+        active={props.show} glow={props.glow} variation={props.variation} seed={props.seed} phase={props.playing ? undefined : 0.4}
         overlayStyle={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
       <Input testID={props.dark ? "dark-composer" : "light-composer"} value={message()}
         onChange={({ value }) => message.set(value)} placeholder="Try typing over the effect…"
@@ -75,6 +75,7 @@ export function VoiceDemo() {
   const renderer = signal<Renderer>("auto");
   const organic = signal(true);
   const seed = signal(0);
+  const halo = signal(true);
   effect(() => {
     if (!live()) return;
     const started = Date.now();
@@ -99,6 +100,7 @@ export function VoiceDemo() {
     <View class="flex-row flex-wrap gap-2">
       <Button label="Organic" onPress={() => organic.set(true)} />
       <Button label="Classic" onPress={() => organic.set(false)} />
+      <Button label={halo() ? "Halo on" : "Halo off"} onPress={() => halo.set(!halo())} />
       <Button label="New pattern" onPress={() => { organic.set(true); seed.set((seed() + 1) % 65536); }} />
       <Text class="self-center text-muted-foreground">{organic() ? `Organic · seed ${seed()}` : "Classic · regular contour"}</Text>
     </View>
@@ -109,7 +111,7 @@ export function VoiceDemo() {
         rangeClass="rounded-full bg-[#347cce]" thumbClass="size-4 rounded-full bg-[#347cce]"
         onChange={({ value }) => { if (typeof value === "number") manual(value); }} />
     </View>
-    <Composer dark level={level()} renderer={renderer()} playing={live()} show={on()} variation={organic() ? 0.85 : 0} seed={seed()} />
-    <Composer dark={false} level={level()} renderer={renderer()} playing={live()} show={on()} variation={organic() ? 0.85 : 0} seed={seed()} />
+    <Composer dark level={level()} renderer={renderer()} playing={live()} show={on()} variation={organic() ? 0.85 : 0} seed={seed()} glow={halo() ? 0.72 : 0} />
+    <Composer dark={false} level={level()} renderer={renderer()} playing={live()} show={on()} variation={organic() ? 0.85 : 0} seed={seed()} glow={halo() ? 0.72 : 0} />
   </View>;
 }

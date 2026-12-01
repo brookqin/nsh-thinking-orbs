@@ -1,7 +1,7 @@
 // Ordered-dither voice treatment based on free Voice Glow (MIT).
 // This single-pass renderer is an adaptation, not the upstream Canvas engine.
 struct Uniforms {
-  level: f32, strength: f32, reach: f32, pixel_size: f32,
+  level: f32, strength: f32, reach: f32, pixel_size: f32, glow: f32,
   still: f32, phase: f32, dark: f32, variation: f32, seed: f32,
   left_ink: vec4f, mid_ink: vec4f, right_ink: vec4f,
 }
@@ -73,8 +73,8 @@ fn paint_color(x: f32, t: f32) -> vec4f {
 }
 fn shade(uv: vec2f) -> vec4f {
   if uniforms.strength <= 0.0 || uniforms.level <= 0.0 { return vec4f(0.0); }
-  // Above the maximum reach, both the lobe field and halo are transparent.
-  if 1.0 - uv.y > (0.055 + 0.39 * uniforms.level) * uniforms.reach * 1.1 + 0.14 {
+  // The halo extends above the crisp band but has a bounded soft cutoff.
+  if 1.0 - uv.y > (0.055 + 0.39 * uniforms.level) * uniforms.reach * 1.1 + 0.32 {
     return vec4f(0.0);
   }
   let size = max(nsh.size, vec2f(1.0));
@@ -93,21 +93,33 @@ fn shade(uv: vec2f) -> vec4f {
   let i = (u32(ij.y) & 3u) * 4u + (u32(ij.x) & 3u);
   let grain = hash01(u32(ij.x) * 0x8da6b343u ^ u32(ij.y) * 0xd8163841u ^ u32(uniforms.seed));
   let threshold = clamp((BAYER[i] + 0.5) / 16.0 + uniforms.variation * 0.27 * (grain - 0.5), 0.02, 0.98);
-  let on = v >= threshold * 0.92 + 0.03;
-  var side = max(1.0, cell - max(0.6, cell * 0.22));
-  side = select(side * 0.42, min(cell * 0.99, side * (1.0 + f.y * 0.48)), on);
+  let cut = threshold * 0.92 + 0.03;
+  let lit = smoothstep(cut - 0.09, cut + 0.09, v);
+  let base_size = max(1.0, cell - max(0.6, cell * 0.22));
+  let side = mix(base_size * 0.42, min(cell * 0.99, base_size * (1.0 + f.y * 0.48)), lit);
   let d = abs(pt - center);
   let aa = min(side * 0.25, 0.48 / max(1.0, nsh.scale));
   let edge = 1.0 - smoothstep(side * 0.5 - aa, side * 0.5 + aa, max(d.x, d.y));
   let c = paint_color(p.x, t);
   let brighten = clamp((v - 0.69) / 0.31, 0.0, 1.0) * select(0.10, 0.43, uniforms.dark > 0.5);
   let ink = min(vec3f(5.0), floor(mix(c.rgb, vec3f(1.0), brighten) * 5.0 + threshold)) / 5.0;
-  let pixel = select(0.0, edge * select(0.16, 0.96, on), v > 0.065);
-  let smooth_pos = vec2f(2.0 * uv.x - 1.0, 1.0 - uv.y);
-  let soft = field(smooth_pos.x, smooth_pos.y, profile(smooth_pos.x, t, shape), uniforms.level, uniforms.reach);
-  let haze = min(0.22, soft.x * 0.19 + soft.y * 0.10) * select(0.50, 1.0, uniforms.dark > 0.5);
-  let base = paint_color(smooth_pos.x, t);
+  let presence = smoothstep(0.0, 0.27, uniforms.level);
+  let pixel = edge * smoothstep(0.065, 0.16, v) * mix(0.16, 0.96, lit);
+  let x = 2.0 * uv.x - 1.0;
+  let y = 1.0 - uv.y;
+  let soft_col = profile(x, t, shape);
+  let ridge = uniforms.reach * (0.009 + (0.055 + 0.20 * soft_col.x) * uniforms.level);
+  // Two Gaussian skirts approximate a blurred band analytically; the halo
+  // stays visible between pixels and extends above them without blurring them.
+  let d0 = (y - ridge) / (0.037 + 0.015 * uniforms.level);
+  let d1 = (y - ridge) / (0.091 + 0.033 * uniforms.level);
+  let halo = 0.38 * exp(-d0*d0) + 0.27 * exp(-d1*d1);
+  let tone = (0.21 + 0.67 * soft_col.x) * soft_col.z;
+  let rim = 1.0 - smoothstep(0.76, 1.0, abs(x));
+  let haze = uniforms.glow * halo * tone * rim * select(0.57, 1.0, uniforms.dark > 0.5);
+  let base = paint_color(x, t);
   let a = pixel * c.a;
   let b = haze * base.a * (1.0 - a);
-  return vec4f((ink * a + base.rgb * b) / max(0.00001, a + b), (a + b) * uniforms.strength);
+  return vec4f((ink * a + base.rgb * b) / max(0.00001, a + b),
+    (a + b) * presence * uniforms.strength);
 }

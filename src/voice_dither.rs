@@ -1,7 +1,7 @@
 //! A bottom-edge voice visualizer adapted from the free Voice Glow look.
 //! No audio capture or platform-specific microphone dependency.
 use nsh_core::{
-    canvas::{FillRule, Num, PathOp},
+    canvas::{CanvasGradient, FillRule, Num, PathOp},
     color::Rgba,
     element::Style,
     platform::Lifecycle,
@@ -15,6 +15,12 @@ use std::{collections::BTreeMap, sync::OnceLock};
 pub struct VoiceDitherProps {
     /// Normalized, optionally smoothed audio level (0–1). Zero is transparent.
     pub level: Prop<Option<f32>>,
+    /// Strength of the soft halo (0–1, default 0.72).
+    pub glow: Prop<Option<f32>>,
+    /// Response time on rising input, in milliseconds (default 65; 0 is immediate).
+    pub attack_ms: Prop<Option<f32>>,
+    /// Response time on falling input, in milliseconds (default 180; 0 is immediate).
+    pub release_ms: Prop<Option<f32>>,
     /// Cell pitch in layout points (1.5–12, default 2.8).
     pub pixel_size: Prop<Option<f32>>,
     /// Visual height multiplier (0.25–2, default 1).
@@ -63,6 +69,15 @@ impl VoiceDitherProps {
         } else {
             0.
         }
+    }
+    fn glow(&self) -> f32 {
+        bounded(self.glow.get(), 0.72, 0., 1.)
+    }
+    fn attack(&self) -> f32 {
+        bounded(self.attack_ms.get(), 65., 0., 2000.) * 0.001
+    }
+    fn release(&self) -> f32 {
+        bounded(self.release_ms.get(), 180., 0., 2000.) * 0.001
     }
     fn reach(&self) -> f32 {
         bounded(self.reach.get(), 1., 0.25, 2.)
@@ -132,9 +147,60 @@ fn program() -> Option<Shader> {
         .clone()
 }
 
+const METER_EPSILON: f32 = 0.004;
+
+fn follow(current: f32, target: f32, dt: f32, attack: f32, release: f32) -> f32 {
+    let tau = if target > current { attack } else { release };
+    let next = if tau <= 0. {
+        target
+    } else {
+        target + (current - target) * (-dt / tau).exp()
+    };
+    if (next - target).abs() < METER_EPSILON {
+        target
+    } else {
+        next
+    }
+}
+
+/// A level update is separate from the autonomous motion clock. Fixed phases
+/// and pause keep the shape still without turning live audio into hard steps.
+fn envelope(props: VoiceDitherProps) -> Signal<f32> {
+    let output = signal(props.level());
+    let meter = props.clone();
+    let changed = computed(move || (meter.level() - output.get()).abs() > 0.);
+    effect(move || {
+        if props.strength() <= 0. || lifecycle() == Lifecycle::Background {
+            output.set(untracked(|| props.level()));
+            return;
+        }
+        if !changed.get() {
+            return;
+        }
+        let meter = props.clone();
+        let task = spawn(async move {
+            let mut last = next_frame().await;
+            loop {
+                let next = next_frame().await;
+                let dt = next.saturating_duration_since(last).as_secs_f32().min(0.1);
+                last = next;
+                let target = meter.level();
+                let value = follow(output.get(), target, dt, meter.attack(), meter.release());
+                output.set(value);
+                if value == target {
+                    break;
+                }
+            }
+        });
+        cleanup(move || task.cancel());
+    });
+    output
+}
+
 /// A transparent, non-interactive voice meter. Overlay it in a clipped parent.
 #[component]
 pub fn VoiceDither(props: VoiceDitherProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let level = envelope(props.clone());
     let program = program();
     let capable = program.is_some();
     let choose = props.clone();
@@ -152,14 +218,14 @@ pub fn VoiceDither(props: VoiceDitherProps, _cx: Scope<NoEvent>) -> impl IntoEle
                         && shaders_available()
                         && choose.renderer.get().as_deref() != Some("canvas")
                 },
-                move || shader_view(gpu.clone(), program.as_ref().unwrap().clone()),
+                move || shader_view(gpu.clone(), program.as_ref().unwrap().clone(), level),
             )
-            .otherwise(move || canvas_view(cpu.clone())),
+            .otherwise(move || canvas_view(cpu.clone(), level)),
         )
 }
 
-fn shader_view(props: VoiceDitherProps, program: Shader) -> impl IntoElement {
-    let level = props.clone();
+fn shader_view(props: VoiceDitherProps, program: Shader, level: Signal<f32>) -> impl IntoElement {
+    let glow = props.clone();
     let power = props.clone();
     let reach = props.clone();
     let pitch = props.clone();
@@ -174,8 +240,9 @@ fn shader_view(props: VoiceDitherProps, program: Shader) -> impl IntoElement {
     shader()
         .size_full()
         .source(program)
-        .paused(move || !props.running() || props.level() <= 0.)
-        .uniform("level", move || super::scalar(level.level()))
+        .paused(move || !props.running() || level.get() <= 0.)
+        .uniform("level", move || super::scalar(level.get()))
+        .uniform("glow", move || super::scalar(glow.glow()))
         .uniform("strength", move || super::scalar(power.strength()))
         .uniform("reach", move || super::scalar(reach.reach()))
         .uniform("pixel_size", move || super::scalar(pitch.pixel_size()))
@@ -322,6 +389,7 @@ fn paint(
     strength: f32,
     palette: [Rgba; 3],
     dark: bool,
+    glow: f32,
 ) -> Painter {
     let (w, h) = (size.width.0, size.height.0);
     if strength <= 0. || field.level <= 0. || !w.is_finite() || !h.is_finite() || w <= 0. || h <= 0.
@@ -338,6 +406,50 @@ fn paint(
     let base = (cell - (cell * 0.22).max(0.6)).max(1.);
     let mut batches = BTreeMap::<[u8; 4], Vec<PathOp>>::new();
     let shape = field.motion();
+    let presence = smooth(0., 0.27, field.level);
+    let mut painter = Painter::new();
+    if glow > 0. && presence > 0. {
+        // Low-count overlapping gradients under the pixel pass. At no point
+        // do we upload a raster or redraw the pixels to obtain the halo.
+        let radius = (w * 0.155).clamp(7., 85.);
+        let blur_y = (h * (0.17 + 0.06 * field.level)).clamp(7., 34.);
+        for i in 0..11 {
+            let u = -1. + (i as f32 + 0.5) * 2. / 11.;
+            let [crest, env, density] = field.profile(u, shape);
+            let ridge = field.reach * (0.009 + (0.055 + 0.20 * crest) * field.level);
+            let [r, g, b, a] = palette_color(palette, u, field.t);
+            let alpha = glow
+                * strength
+                * presence
+                * a
+                * density
+                * (0.09 + 0.31 * crest + 0.14 * env)
+                * (1. - smooth(0.76, 1., u.abs()))
+                * if dark { 1. } else { 0.60 };
+            let ink = |amount| {
+                Rgba {
+                    r,
+                    g,
+                    b,
+                    a: alpha * amount,
+                }
+                .to_hsla()
+            };
+            let origin = point(px(0.), px(0.));
+            let gradient = CanvasGradient::radial(origin, px(0.), origin, px(1.))
+                .add_color_stop(Percentage(0.), ink(1.))
+                .add_color_stop(Percentage(0.34), ink(0.72))
+                .add_color_stop(Percentage(0.65), ink(0.23))
+                .add_color_stop(Percentage(1.), ink(0.));
+            painter = painter
+                .save()
+                .translate(px(w * (u + 1.) * 0.5), px(h * (1. - ridge)))
+                .scale(px(radius), px(blur_y))
+                .fill_style(gradient)
+                .fill_rect(px(-1.), px(-1.), px(2.), px(2.))
+                .restore();
+        }
+    }
     for col in 0..cols {
         let x = x0 + (col as f32 + 0.5) * cell;
         let u = 2. * x / w - 1.;
@@ -355,12 +467,13 @@ fn paint(
                 continue;
             }
             let threshold = field.threshold(col, row);
-            let on = v >= threshold * 0.92 + 0.03;
-            let side = if on {
-                (base * (1. + band * 0.48)).min(cell * 0.99)
-            } else {
-                base * 0.42
-            };
+            let cut = threshold * 0.92 + 0.03;
+            let lit = smooth(cut - 0.09, cut + 0.09, v);
+            let side = super::mix(
+                base * 0.42,
+                (base * (1. + band * 0.48)).min(cell * 0.99),
+                lit,
+            );
             let lift = ((v - 0.69) / 0.31).clamp(0., 1.) * if dark { 0.43 } else { 0.10 };
             let quant = |ch: f32| {
                 ((super::mix(ch, 1., lift) * 5. + threshold)
@@ -368,7 +481,10 @@ fn paint(
                     .clamp(0., 5.)
                     * 51.) as u8
             };
-            let opacity = (c[3] * strength * if on { 0.96 } else { 0.16 } * 255.).round() as u8;
+            let alpha =
+                c[3] * strength * presence * smooth(0.065, 0.16, v) * super::mix(0.16, 0.96, lit);
+            // Bucket alpha to keep the batched paint list compact.
+            let opacity = (alpha * 15.).round() as u8 * 17;
             if opacity == 0 {
                 continue;
             }
@@ -380,26 +496,23 @@ fn paint(
                 ));
         }
     }
-    batches
-        .into_iter()
-        .fold(Painter::new(), |p, ([r, g, b, a], ops)| {
-            let rgba = Rgba {
-                r: r as f32 / 255.,
-                g: g as f32 / 255.,
-                b: b as f32 / 255.,
-                a: a as f32 / 255.,
-            };
-            p.fill_color(rgba.to_hsla())
-                .fill_path(&ops.into(), FillRule::NonZero)
-        })
+    batches.into_iter().fold(painter, |p, ([r, g, b, a], ops)| {
+        let rgba = Rgba {
+            r: r as f32 / 255.,
+            g: g as f32 / 255.,
+            b: b as f32 / 255.,
+            a: a as f32 / 255.,
+        };
+        p.fill_color(rgba.to_hsla())
+            .fill_path(&ops.into(), FillRule::NonZero)
+    })
 }
 
-fn canvas_view(props: VoiceDitherProps) -> impl IntoElement {
+fn canvas_view(props: VoiceDitherProps, level: Signal<f32>) -> impl IntoElement {
     let t = signal(0_f32);
     let area = signal(size(px(0.), px(0.)));
     let clock = props.clone();
-    let meter = props.clone();
-    let audible = computed(move || meter.level() > 0.);
+    let audible = computed(move || level.get() > 0.);
     effect(move || {
         if !clock.running() || !audible.get() {
             return;
@@ -422,7 +535,7 @@ fn canvas_view(props: VoiceDitherProps) -> impl IntoElement {
         paint(
             area.get(),
             Field {
-                level: props.level(),
+                level: level.get(),
                 reach: props.reach(),
                 variation: props.variation(),
                 seed: props.seed(),
@@ -432,6 +545,7 @@ fn canvas_view(props: VoiceDitherProps) -> impl IntoElement {
             props.strength(),
             props.palette(),
             props.dark(),
+            props.glow(),
         )
     })
     .size_full()
@@ -441,6 +555,22 @@ fn canvas_view(props: VoiceDitherProps) -> impl IntoElement {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn attack_and_release_keep_a_tail_then_settle() {
+        let rise = follow(0., 1., 0.016, 0.065, 0.18);
+        assert!((0.15..0.30).contains(&rise));
+        let mut level = 0.8;
+        for _ in 0..12 {
+            level = follow(level, 0., 1. / 60., 0.065, 0.18);
+        }
+        assert!((0.20..0.32).contains(&level));
+        for _ in 0..60 {
+            level = follow(level, 0., 1. / 60., 0.065, 0.18);
+        }
+        assert_eq!(level, 0.);
+        assert_eq!(follow(0.8, 0., 0.016, 0., 0.), 0.);
+    }
+
     #[test]
     fn shape_varies_in_space_without_randomizing_cells_each_frame() {
         let base = Field {
@@ -506,9 +636,14 @@ mod tests {
             b: 0.9,
             a: 1.,
         }; 3];
-        assert!(paint(s, f, 2.8, 1., color, true).finish().ops.is_empty());
         assert!(
-            !paint(s, Field { level: 0.6, ..f }, 2.8, 1., color, true)
+            paint(s, f, 2.8, 1., color, true, 0.72)
+                .finish()
+                .ops
+                .is_empty()
+        );
+        assert!(
+            !paint(s, Field { level: 0.6, ..f }, 2.8, 1., color, true, 0.72)
                 .finish()
                 .ops
                 .is_empty()
