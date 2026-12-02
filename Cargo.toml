@@ -1,6 +1,6 @@
 [package]
 name = "nsh-thinking-orbs"
-version = "0.5.1"
+version = "0.6.0"
 edition = "2024"
 license = "MIT"
 description = "Dotted status orbs for Native Shell, from Rust or TSX"
