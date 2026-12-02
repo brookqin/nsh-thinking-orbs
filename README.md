@@ -24,10 +24,11 @@ requested, instead of scanning every dot and line at every fragment.
 
 ## TSX
 
-On NSH 0.7.2 (the tested host version), with a Rust toolchain installed:
+This branch targets NSH 0.8.x (tested on macOS AppKit with NSH 0.8.0).
+Install with a Rust toolchain available:
 
 ```sh
-nsh add github:brookqin/nsh-thinking-orbs@0.5.1
+nsh add https://github.com/brookqin/nsh-thinking-orbs.git --rev nsh-0.8
 ```
 
 ```tsx
@@ -66,10 +67,12 @@ Use `v0.1.0` if you need the old TSX-only package.
 
 ## Rust
 
-Use the Git dependency with your app's matching NSH version:
+Use the Git dependency with your app's NSH 0.8.x version. Commit the
+application's lockfile for reproducible builds. For NSH 0.7.x (0.7.2 or newer),
+use the `v0.5.1` tag instead.
 
 ```toml
-nsh-thinking-orbs = { git = "https://github.com/brookqin/nsh-thinking-orbs", tag = "v0.5.1" }
+nsh-thinking-orbs = { git = "https://github.com/brookqin/nsh-thinking-orbs", branch = "nsh-0.8" }
 ```
 
 ```rust
