@@ -1,6 +1,6 @@
 [package]
 name = "nsh-thinking-orbs"
-version = "0.6.0"
+version = "0.7.0"
 edition = "2024"
 license = "MIT"
 description = "Dotted status orbs for Native Shell, from Rust or TSX"
@@ -9,7 +9,7 @@ include = ["src/**", "tests/**", "Cargo.toml", "README.md", "LICENSE", "LICENSE-
 
 
 [dependencies]
-nsh-core = { version = "0.8", default-features = false, features = ["shader"] }
+nsh-core = { version = "0.9", default-features = false, features = ["shader"] }
 
 [dev-dependencies]
 serde_json = "1"

@@ -24,11 +24,12 @@ requested, instead of scanning every dot and line at every fragment.
 
 ## TSX
 
-Version 0.6.0 targets NSH 0.8.x (tested on macOS AppKit with NSH 0.8.0).
+Version 0.7 targets NSH 0.9.x. For an app on NSH 0.8.x, use
+[`v0.6.0`](https://github.com/brookqin/nsh-thinking-orbs/releases/tag/v0.6.0).
 Install with a Rust toolchain available:
 
 ```sh
-nsh add github:brookqin/nsh-thinking-orbs@0.6.0
+nsh add https://github.com/brookqin/nsh-thinking-orbs.git --rev compat/nsh-0.9
 ```
 
 ```tsx
@@ -62,17 +63,18 @@ the effect is centered and fits its shortest dimension.
 
 The component respects Reduce Motion and the app background state. With a
 Rust nshm the TSX host is rebuilt with the crate linked in; upgrading an old
-TSX-only bundle to this version requires a new host, not just a TSX OTA update.
+TSX-only bundle or moving a host from NSH 0.8 to 0.9 requires a native
+host rebuild, not just a TSX OTA update.
 Use `v0.1.0` if you need the old TSX-only package.
 
 ## Rust
 
-Use the Git dependency with your app's NSH 0.8.x version. Commit the
-application's lockfile for reproducible builds. For NSH 0.7.x (0.7.2 or newer),
-use the `v0.5.1` tag instead.
+Use the Git dependency with your app's NSH 0.9.x version. Commit the
+application's lockfile for reproducible builds. For NSH 0.8.x use `v0.6.0`;
+for NSH 0.7.x (0.7.2 or newer) use `v0.5.1`.
 
 ```toml
-nsh-thinking-orbs = { git = "https://github.com/brookqin/nsh-thinking-orbs", tag = "v0.6.0" }
+nsh-thinking-orbs = { git = "https://github.com/brookqin/nsh-thinking-orbs", branch = "compat/nsh-0.9" }
 ```
 
 ```rust
@@ -215,9 +217,9 @@ nsh test --target macos platform/Voice.test.ts
 nsh test --target macos platform/Ring.test.ts
 ```
 
-`cargo test` validates the shader through NSH, compiles the Rust example and
-checks all nine presets at both reference sizes against 72 upstream sample
-frames, including Connecting strokes. Open **All effects** for nine stills on light and dark, then pick a card and
+`cargo test` validates the shaders through NSH and checks all nine presets
+at both reference sizes against 72 upstream sample frames, including
+Connecting strokes. Open **All effects** for nine stills on light and dark, then pick a card and
 select **Play** to animate it. Searching and Breathing also show both
 backends at the same phase when still. The [v0.2.0 AppKit benchmark](docs/benchmark-macos.md) compares
 Shader and Canvas with 1, 16 and 64 active Orbs for both effects. On the test
