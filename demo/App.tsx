@@ -2,6 +2,7 @@ import { computed, mount, Scroll, shadersAvailable, signal, Text, View, type JSX
 import { ThinkingOrb } from "nsh-thinking-orbs";
 import { VoiceDemo } from "./VoiceDemo";
 import { RingDemo } from "./RingDemo";
+import { BeamDemo } from "./BeamDemo";
 type OrbRenderer = "shader" | "canvas";
 const presets = [
   ["working", "Working", 1.885, 3.9],
@@ -52,7 +53,7 @@ function App(): JSX.Element {
   const active = signal(true);
   const playComparison = signal(false);
   const overview = signal(false);
-  const page = signal<"orbs" | "dither" | "ring">("orbs");
+  const page = signal<"orbs" | "dither" | "ring" | "beam">("orbs");
   const effective = () => renderer() === "shader" && canUseShader(variant()) ? "shader" : "canvas";
   return (
     <Scroll class="flex-1 bg-background">
@@ -68,6 +69,9 @@ function App(): JSX.Element {
             </If>
             <If when={page() !== "ring"}>
               <Action text="Voice Ring" onPress={() => page.set("ring")} />
+            </If>
+            <If when={page() !== "beam"}>
+              <Action text="Border Beam" onPress={() => page.set("beam")} />
             </If>
           </View>
         </If>
@@ -149,8 +153,12 @@ function App(): JSX.Element {
             </If>
           </View>
         }>
-          <If when={page() === "ring"} else={<VoiceDemo />}>
-            <RingDemo />
+          <If when={page() === "beam"} else={
+            <If when={page() === "ring"} else={<VoiceDemo />}>
+              <RingDemo />
+            </If>
+          }>
+            <BeamDemo />
           </If>
         </If>
       </View>

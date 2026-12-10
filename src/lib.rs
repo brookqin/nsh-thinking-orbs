@@ -9,9 +9,11 @@ use nsh_core::{
 };
 use std::sync::OnceLock;
 
+mod border_beam;
 mod geometry;
 mod voice_dither;
 mod voice_ring;
+pub use border_beam::{BorderBeam, BorderBeamProps, border_beam};
 pub use geometry::{Detail, Dot, Line, OrbFrame, OrbVariant, frame, frame_geometry};
 pub use voice_dither::{VoiceDither, VoiceDitherProps, voice_dither};
 pub use voice_ring::{VoiceRing, VoiceRingProps, voice_ring};
@@ -357,6 +359,7 @@ fn cpu(props: ThinkingOrbProps) -> impl IntoElement {
 #[native_module("nsh-thinking-orbs")]
 fn native(registry: &mut Registry) {
     registry.register::<ThinkingOrb>();
+    registry.register::<BorderBeam>();
     registry.register::<VoiceDither>();
     registry.register::<VoiceRing>();
 }

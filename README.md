@@ -204,6 +204,45 @@ Open **Voice Ring → Play demo** for synthetic speech, or switch to
 See the [Voice Ring performance notes](docs/voice-ring-benchmark-macos.md)
 for the AppKit optimization and how to reproduce the measurements.
 
+## Border Beam (development branch)
+
+An animated glow for an existing card, button, or input, inspired by
+[Libraries.dev Border Beam](https://libraries.dev/beam). Put it **last** in a
+sized parent and give it the same corner radius. It is an absolutely positioned,
+pointer-transparent overlay: it does not wrap, resize or clip your content.
+
+Try it on NSH 0.9 with
+`nsh add https://github.com/brookqin/nsh-thinking-orbs.git --rev feat/border-beam`.
+Rebuild the native host; a TSX-only update cannot load the new component.
+
+```tsx
+import { Text, View } from "nsh";
+import { BorderBeam } from "nsh-thinking-orbs";
+
+<View class="relative gap-2 p-4" style={{ borderRadius: 16, backgroundColor: "#151922" }}>
+  <Text class="text-white">Generating a draft…</Text>
+  <BorderBeam borderRadius={16} colorVariant="ocean" strength={0.85} />
+</View>
+```
+
+Rust: `border_beam().border_radius(Some(16.)).strength(Some(0.85))`.
+Use the builder as the last child of your existing View.
+
+| Option | Behavior |
+| --- | --- |
+| `size` | `md` traveling glow, `sm` compact glow, `line` bottom-only sweep, `pulse-inner` or `pulse-outside` breathing halos. |
+| `colorVariant`, `theme` | Colorful, mono, ocean or sunset; auto, light or dark surface. |
+| `duration`, `strength` | Seconds per lap or breath, and opacity from 0 to 1. |
+| `active`, `visible`, `phase` | Pause in place, hide and stop the clock, or fix the time in seconds. Also respects Reduce Motion and app background state. |
+| `outset`, `beamStyle` | Drawing space outside the parent's box and optional overlay style. Outward pulse reserves 14 pt by default; leave room and avoid clipping it with an ancestor. |
+| `renderer` | Auto or shader prefers WGSL; Canvas is the fallback and can be forced. |
+
+Open **Border Beam** in the demo for animation, fixed phases, palette switching,
+and a real input with the overlay above it. [AppKit preview](docs/border-beam-macos.png).
+This is the glow effect, not a port
+of the upstream interactive pixel-dither or Pro success animations.
+[MIT notice](LICENSE-BORDER-BEAM).
+
 ## Verification
 
 ```sh
@@ -215,6 +254,7 @@ nsh run --window-size 720x740 .
 nsh test --target macos platform/Render.test.ts
 nsh test --target macos platform/Voice.test.ts
 nsh test --target macos platform/Ring.test.ts
+nsh test --target macos platform/Beam.test.ts
 ```
 
 `cargo test` validates the shaders through NSH and checks all nine presets
