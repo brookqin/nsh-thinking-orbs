@@ -93,7 +93,9 @@ nsh-thinking-orbs = { package = "nsh-thinking-orbs-nsh010", path = "../nsh-think
 When using Git instead of a checkout, point the same dependency at a tag
 or commit containing that adapter and keep the `package` key. The adapter
 is distributed from Git as part of this repository, not as a separate
-crates.io release. Commit the app's `Cargo.lock` and use
+crates.io release. In a mixed app, choose one installation route: both
+packages export the same NSH module, so do not install them together.
+Commit the app's `Cargo.lock` and use
 `cargo tree -i nsh-core` to confirm a single host version. This is source
 compatibility, not a native binary ABI guarantee.
 

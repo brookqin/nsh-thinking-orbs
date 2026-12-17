@@ -37,14 +37,15 @@ check_series() (
   cd demo
   "$cli" add --path ..
   "$cli" check
-  lock=.nsh/rust-describe/Cargo.lock
-  cores=$(awk '$0 == "name = \"nsh-core\"" { getline; gsub(/.*= \"|\"$/, ""); print }' "$lock")
-  if [[ "$cores" != "$version" ]]; then
-    printf 'Expected only nsh-core %s in the host; got:\n%s\n' "$version" "$cores" >&2
-    exit 1
-  fi
   for spec in App.test.tsx platform/Render.test.ts platform/Voice.test.ts platform/Ring.test.ts; do
     "$cli" test --target macos "$spec"
+  done
+  for lock in .nsh/rust-describe/Cargo.lock .nsh/rust/Cargo.lock; do
+    cores=$(awk '$0 == "name = \"nsh-core\"" { getline; gsub(/.*= \"|\"$/, ""); print }' "$lock")
+    if [[ "$cores" != "$version" ]]; then
+      printf 'Expected only nsh-core %s in the host; got:\n%s\n' "$version" "$cores" >&2
+      exit 1
+    fi
   done
 )
 
