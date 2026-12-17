@@ -1,0 +1,35 @@
+import { expect, open, test } from "nsh/test";
+
+test("Border Beam changes phase and mode without taking the caller's input", async () => {
+  const app = await open("../App.tsx", { width: 700, height: 610 });
+  await app.press("Border Beam");
+  await app.waitFor("WGSL Shader");
+  await app.press("Phase A");
+  const phaseA = await app.screenshot("/tmp/nsh-border-beam-shader-a.png");
+  expect(phaseA.length).toBeGreaterThan(1000);
+  await app.press("Phase B");
+  const phaseB = await app.screenshot("/tmp/nsh-border-beam-shader-b.png");
+  expect(phaseB.length).toBeGreaterThan(1000);
+  expect(phaseB.length !== phaseA.length || phaseB.some((byte, i) => byte !== phaseA[i])).toBe(true);
+  await app.press("Compact");
+  await app.press("Ocean");
+  await app.press("Inward pulse");
+  await app.press("Outward pulse");
+  await app.press("Phase A");
+  expect((await app.screenshot("/tmp/nsh-border-beam-pulse.png")).length).toBeGreaterThan(1000);
+  await app.press("Canvas");
+  await app.waitFor("Rust Canvas");
+  await app.press("Travel");
+  await app.press("Sunset");
+  await app.press("Light surface");
+  expect((await app.screenshot("/tmp/nsh-border-beam-canvas.png")).length).toBeGreaterThan(1000);
+  await app.press("Bottom line");
+  await app.press("Mono");
+  await app.type("id:beam-input", "beam works");
+  await app.press("Send draft");
+  await app.waitFor("Sent: beam works");
+  await app.press("Pause beam");
+  expect(app.shows("Resume beam")).toBe(true);
+  await app.press("Back to Orbs");
+  expect(app.shows("label:Dark canvas preview")).toBe(true);
+}, 90000);
