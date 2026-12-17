@@ -1,0 +1,22 @@
+[package]
+name = "nsh-thinking-orbs-nsh010"
+version = "0.7.0"
+edition = "2024"
+license = "MIT"
+description = "Thinking Orbs Rust adapter for Native Shell 0.10"
+repository = "https://github.com/brookqin/nsh-thinking-orbs"
+publish = false
+
+[lib]
+name = "nsh_thinking_orbs"
+path = "../../src/lib.rs"
+
+[dependencies]
+nsh-core = { version = "0.10", default-features = false, features = ["shader"] }
+
+[dev-dependencies]
+serde_json = "1"
+
+[[test]]
+name = "geometry"
+path = "../../tests/geometry.rs"

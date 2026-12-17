@@ -5,3 +5,5 @@ nsh.lock
 
 target/
 /Cargo.lock
+
+/adapters/nsh-010/Cargo.lock

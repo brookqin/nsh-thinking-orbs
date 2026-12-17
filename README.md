@@ -24,7 +24,11 @@ requested, instead of scanning every dot and line at every fragment.
 
 ## TSX
 
-Version 0.7.0 targets NSH 0.9.x (tested on macOS AppKit with NSH 0.9.0). For an app on NSH 0.8.x, use
+This source tree uses the same TSX import and Rust renderer on NSH 0.9 and
+0.10. The NSH CLI rebuilds the native module against its own runtime when
+needed; switching NSH series still requires rebuilding the host, not just
+a TSX OTA. The published v0.7.0 was tested on macOS AppKit with NSH 0.9.0.
+For an app on NSH 0.8.x, use
 [`v0.6.0`](https://github.com/brookqin/nsh-thinking-orbs/releases/tag/v0.6.0).
 Install with a Rust toolchain available:
 
@@ -69,13 +73,29 @@ Use `v0.1.0` if you need the old TSX-only package.
 
 ## Rust
 
-Use the Git dependency with your app's NSH 0.9.x version. Commit the
-application's lockfile for reproducible builds. For NSH 0.8.x use `v0.6.0`;
-for NSH 0.7.x (0.7.2 or newer) use `v0.5.1`.
+For an app built directly with Cargo, select the package matching your
+host's NSH series. Both packages compile the same Rust source and expose
+the same API; no animation code is duplicated. For NSH 0.8.x use
+`v0.6.0`; for NSH 0.7.x (0.7.2 or newer) use `v0.5.1`.
 
 ```toml
 nsh-thinking-orbs = { git = "https://github.com/brookqin/nsh-thinking-orbs", tag = "v0.7.0" }
 ```
+
+For an NSH 0.10 checkout, select the separate Cargo adapter. Its package
+name is different so Cargo cannot silently select an incompatible NSH
+series. The dependency key keeps existing Rust imports unchanged:
+
+```toml
+nsh-thinking-orbs = { package = "nsh-thinking-orbs-nsh010", path = "../nsh-thinking-orbs/adapters/nsh-010" }
+```
+
+When using Git instead of a checkout, point the same dependency at a tag
+or commit containing that adapter and keep the `package` key. The adapter
+is distributed from Git as part of this repository, not as a separate
+crates.io release. Commit the app's `Cargo.lock` and use
+`cargo tree -i nsh-core` to confirm a single host version. This is source
+compatibility, not a native binary ABI guarantee.
 
 ```rust
 use nsh_core::prelude::*;
@@ -215,6 +235,12 @@ nsh run --window-size 720x740 .
 nsh test --target macos platform/Render.test.ts
 nsh test --target macos platform/Voice.test.ts
 nsh test --target macos platform/Ring.test.ts
+```
+
+On macOS, run the two-version check with local NSH 0.9 and 0.10 binaries:
+
+```sh
+./tools/check-nsh-compat.sh /path/to/nsh-0.9/bin/nsh /path/to/nsh-0.10/bin/nsh
 ```
 
 `cargo test` validates the shaders through NSH and checks all nine presets
