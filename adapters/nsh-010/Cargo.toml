@@ -1,6 +1,6 @@
 [package]
 name = "nsh-thinking-orbs-nsh010"
-version = "0.7.0"
+version = "0.8.0"
 edition = "2024"
 license = "MIT"
 description = "Thinking Orbs Rust adapter for Native Shell 0.10"

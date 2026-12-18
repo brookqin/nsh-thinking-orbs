@@ -24,16 +24,16 @@ requested, instead of scanning every dot and line at every fragment.
 
 ## TSX
 
-This source tree uses the same TSX import and Rust renderer on NSH 0.9 and
-0.10. The NSH CLI rebuilds the native module against its own runtime when
-needed; switching NSH series still requires rebuilding the host, not just
-a TSX OTA. The published v0.7.0 was tested on macOS AppKit with NSH 0.9.0.
+Version 0.8.0 uses the same TSX import and Rust renderer on NSH 0.9 and
+0.10 (tested on macOS AppKit with NSH 0.9.0 and 0.10.0). The NSH CLI rebuilds
+the native module against its own runtime when needed. Switching NSH
+series still requires rebuilding the host, not just a TSX OTA. The published v0.7.0 was tested on macOS AppKit with NSH 0.9.0.
 For an app on NSH 0.8.x, use
 [`v0.6.0`](https://github.com/brookqin/nsh-thinking-orbs/releases/tag/v0.6.0).
 Install with a Rust toolchain available:
 
 ```sh
-nsh add github:brookqin/nsh-thinking-orbs@0.7.0
+nsh add github:brookqin/nsh-thinking-orbs@0.8.0
 ```
 
 ```tsx
@@ -79,22 +79,22 @@ the same API; no animation code is duplicated. For NSH 0.8.x use
 `v0.6.0`; for NSH 0.7.x (0.7.2 or newer) use `v0.5.1`.
 
 ```toml
-nsh-thinking-orbs = { git = "https://github.com/brookqin/nsh-thinking-orbs", tag = "v0.7.0" }
+nsh-thinking-orbs = { git = "https://github.com/brookqin/nsh-thinking-orbs", tag = "v0.8.0" }
 ```
 
-For an NSH 0.10 checkout, select the separate Cargo adapter. Its package
+For a plain Cargo app on NSH 0.10, select the separate Cargo adapter. Its package
 name is different so Cargo cannot silently select an incompatible NSH
 series. The dependency key keeps existing Rust imports unchanged:
 
 ```toml
-nsh-thinking-orbs = { package = "nsh-thinking-orbs-nsh010", path = "../nsh-thinking-orbs/adapters/nsh-010" }
+nsh-thinking-orbs = { package = "nsh-thinking-orbs-nsh010", git = "https://github.com/brookqin/nsh-thinking-orbs", tag = "v0.8.0" }
 ```
 
-When using Git instead of a checkout, point the same dependency at a tag
-or commit containing that adapter and keep the `package` key. The adapter
-is distributed from Git as part of this repository, not as a separate
-crates.io release. In a mixed app, choose one installation route: both
-packages export the same NSH module, so do not install them together.
+The adapter is distributed from Git as part of this repository, not as a
+separate crates.io release. For a local checkout, replace `git` and `tag`
+with `path = "../nsh-thinking-orbs/adapters/nsh-010"`. In a mixed app,
+choose one installation route: both packages export the same NSH module,
+so do not install them together.
 Commit the app's `Cargo.lock` and use
 `cargo tree -i nsh-core` to confirm a single host version. This is source
 compatibility, not a native binary ABI guarantee.
