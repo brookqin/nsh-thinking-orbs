@@ -37,7 +37,7 @@ check_series() (
   cd demo
   "$cli" add --path ..
   "$cli" check
-  for spec in App.test.tsx platform/Render.test.ts platform/Voice.test.ts platform/Ring.test.ts; do
+  for spec in App.test.tsx platform/Render.test.ts platform/Voice.test.ts platform/Ring.test.ts platform/Beam.test.ts; do
     "$cli" test --target macos "$spec"
   done
   for lock in .nsh/rust-describe/Cargo.lock .nsh/rust/Cargo.lock; do

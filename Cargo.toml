@@ -5,7 +5,7 @@ edition = "2024"
 license = "MIT"
 description = "Dotted status orbs for Native Shell, from Rust or TSX"
 repository = "https://github.com/brookqin/nsh-thinking-orbs"
-include = ["src/**", "tests/**", "Cargo.toml", "README.md", "LICENSE", "LICENSE-UPSTREAM", "LICENSE-VOICE-GLOW", "LICENSE-VOICE-RING"]
+include = ["src/**", "tests/**", "Cargo.toml", "README.md", "LICENSE", "LICENSE-UPSTREAM", "LICENSE-VOICE-GLOW", "LICENSE-VOICE-RING", "LICENSE-BORDER-BEAM"]
 
 
 [dependencies]
